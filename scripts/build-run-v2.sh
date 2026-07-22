@@ -8,8 +8,10 @@ RAW="$OUT/raw"
 KEYED="$OUT/keyed"
 FRAMES="$OUT/frames"
 CHROMA_TOOL="${CHROMA_TOOL:-$HOME/.codex/skills/.system/imagegen/scripts/remove_chroma_key.py}"
+FLOW="$(mktemp -d "${TMPDIR:-/tmp}/muzhipet-run.XXXXXX")"
+trap 'rm -rf "$FLOW"' EXIT
 
-mkdir -p "$SOURCE" "$RAW" "$KEYED" "$FRAMES"
+mkdir -p "$SOURCE" "$RAW" "$KEYED" "$FRAMES" "$FLOW/input" "$FLOW/frames"
 
 split_sheet() {
   local sheet="$1"
@@ -83,4 +85,42 @@ done
 magick "$FRAMES"/run-*.png +append "$OUT/run-12-strip.webp"
 magick "$FRAMES"/run-*.png -thumbnail 220x145 -background '#eef1f5' -alpha background +append "$OUT/run-12-preview.png"
 
-echo "Built $OUT/run-12-strip.webp"
+for index in 00 01 02 03 04 05 06 07 08 09 10 11; do
+  cp "$FRAMES/run-$index.png" "$FLOW/input/frame-$index.png"
+done
+cp "$FLOW/input/frame-00.png" "$FLOW/input/frame-12.png"
+
+# The 12 key poses run at 25 fps. Premultiplied alpha blends add temporal samples
+# at 60 fps while keeping every airborne silhouette intact and transparent.
+for output_index in $(seq 0 28); do
+  scaled=$((output_index * 5))
+  source_index=$((scaled / 12))
+  remainder=$((scaled % 12))
+  next_index=$((source_index + 1))
+  source_path="$FLOW/input/frame-$(printf '%02d' "$source_index").png"
+  next_path="$FLOW/input/frame-$(printf '%02d' "$next_index").png"
+  output_path="$FLOW/frames/frame-$(printf '%02d' "$output_index").png"
+
+  if ((remainder == 0)); then
+    cp "$source_path" "$output_path"
+    continue
+  fi
+
+  source_weight=$(awk -v value="$remainder" 'BEGIN {printf "%.4f", 100 * (12-value) / 12}')
+  next_weight=$(awk -v value="$remainder" 'BEGIN {printf "%.4f", 100 * value / 12}')
+  magick "$source_path" "$next_path" \
+    -define compose:args="$source_weight,$next_weight" \
+    -compose blend -composite "$output_path"
+done
+
+webp_args=(-loop 0 -min_size)
+frame_index=0
+for frame_path in "$FLOW/frames"/frame-*.png; do
+  duration=17
+  if ((frame_index % 3 == 2)); then duration=16; fi
+  webp_args+=(-d "$duration" -lossless -m 6 "$frame_path")
+  frame_index=$((frame_index + 1))
+done
+img2webp "${webp_args[@]}" -o "$OUT/run-29-smooth.webp"
+
+echo "Built $OUT/run-12-strip.webp and $OUT/run-29-smooth.webp"

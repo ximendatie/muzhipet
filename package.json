@@ -1,6 +1,6 @@
 {
   "name": "muzhipet",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "牧之的 macOS 桌面宠物。",
   "author": "Muzhi Pet",
   "main": "src/main.js",
@@ -19,12 +19,12 @@
     "files": [
       "src/**/*",
       "assets/pet.png",
-      "assets/idle-v3/idle-48.webp",
+      "assets/idle-v3/idle-144.webp",
       "assets/idle-v3/frames/idle-00.png",
       "assets/states/sleep.png",
-      "assets/walk/walk-24-smooth.webp",
+      "assets/walk/walk-43-smooth.webp",
       "assets/walk/walk12-frames/walk12-00.png",
-      "assets/run-v2/run-12-strip.webp",
+      "assets/run-v2/run-29-smooth.webp",
       "assets/run-v2/frames/run-00.png"
     ],
     "directories": {

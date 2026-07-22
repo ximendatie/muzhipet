@@ -94,10 +94,6 @@ body {
   will-change: opacity, transform;
 }
 
-.pet-run-sprite {
-  background: url("../assets/run-v2/run-12-strip.webp") 0 0 / 1200% 100% no-repeat;
-}
-
 .pet-sitting {
   position: absolute;
   bottom: 0;
@@ -140,7 +136,6 @@ body {
 .pet.walking[data-gait="run"] .pet-run-sprite {
   opacity: 1;
   transform: translateY(0) scale(1) scaleX(var(--facing, 1));
-  animation: run-cycle 480ms steps(12, end) infinite;
 }
 
 .pet[data-mode="walking"][data-gait="walk"] .pet-walk-stand,
@@ -279,12 +274,6 @@ body {
   }
   75% {
     transform: translateX(-50%) translateY(0) rotate(0.35deg) scale(1.002, 1);
-  }
-}
-
-@keyframes run-cycle {
-  to {
-    background-position: calc(-5040px * var(--scale)) 0;
   }
 }
 

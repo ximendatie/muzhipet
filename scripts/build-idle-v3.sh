@@ -63,15 +63,22 @@ cp "$FLOW_INPUT/frame-01.png" "$FLOW_INPUT/frame-07.png"
 
 ffmpeg -hide_banner -loglevel error \
   -framerate 2.5 -i "$FLOW_INPUT/frame-%02d.png" \
-  -vf "minterpolate=fps=20:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" \
-  -frames:v 48 "$FLOW_OUTPUT/frame-%02d.png"
+  -vf "minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" \
+  -frames:v 144 "$FLOW_OUTPUT/frame-%03d.png"
 
-magick -delay 5 "$FLOW_OUTPUT"/frame-*.png \
-  -loop 0 -dispose background "$OUT/idle-48.webp"
+webp_args=(-loop 0 -min_size)
+frame_index=0
+for frame_path in "$FLOW_OUTPUT"/frame-*.png; do
+  duration=17
+  if ((frame_index % 3 == 2)); then duration=16; fi
+  webp_args+=(-d "$duration" -lossless -m 6 "$frame_path")
+  frame_index=$((frame_index + 1))
+done
+img2webp "${webp_args[@]}" -o "$OUT/idle-144.webp"
 
 magick "$FRAMES"/idle-*.png \
   -thumbnail 110x150 \
   -background '#eef1f5' -alpha background \
   +append "$OUT/idle-8-preview.png"
 
-echo "Built $OUT/idle-48.webp"
+echo "Built $OUT/idle-144.webp"

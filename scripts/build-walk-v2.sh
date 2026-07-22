@@ -51,13 +51,21 @@ for index in 0 1 2 3 4 5 6 7 8 9 10 11; do
 done
 cp "$WORK/input/frame-00.png" "$WORK/input/frame-12.png"
 cp "$WORK/input/frame-01.png" "$WORK/input/frame-13.png"
+cp "$WORK/input/frame-02.png" "$WORK/input/frame-14.png"
 
 ffmpeg -hide_banner -loglevel error \
   -framerate 16.666667 -i "$WORK/input/frame-%02d.png" \
-  -vf "minterpolate=fps=33.333333:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" \
-  -frames:v 24 "$WORK/tweens/walk-%02d.png"
+  -vf "minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" \
+  -frames:v 43 "$WORK/tweens/walk-%02d.png"
 
-magick -delay 3 "$WORK/tweens"/walk-*.png \
-  -loop 0 -dispose background "$OUT/walk-24-smooth.webp"
+webp_args=(-loop 0 -min_size)
+frame_index=0
+for frame_path in "$WORK/tweens"/walk-*.png; do
+  duration=17
+  if ((frame_index % 3 == 2)); then duration=16; fi
+  webp_args+=(-d "$duration" -lossless -m 6 "$frame_path")
+  frame_index=$((frame_index + 1))
+done
+img2webp "${webp_args[@]}" -o "$OUT/walk-43-smooth.webp"
 
-echo "Built $OUT/walk-24-smooth.webp"
+echo "Built $OUT/walk-43-smooth.webp"
