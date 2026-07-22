@@ -1,0 +1,58 @@
+{
+  "name": "muzhipet",
+  "version": "1.0.0",
+  "description": "牧之的 macOS 桌面宠物。",
+  "author": "Muzhi Pet",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^32.3.3",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.muzhipet.desktop",
+    "productName": "牧之桌宠",
+    "asar": true,
+    "files": [
+      "src/**/*",
+      "assets/pet.png",
+      "assets/states/sleep.png",
+      "assets/walk/walk-12-smooth.webp",
+      "assets/walk/walk12-frames/walk12-00.png",
+      "assets/run-v2/run-12-strip.webp",
+      "assets/run-v2/frames/run-00.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "afterSign": "scripts/adhoc-sign.js",
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "牧之桌宠 ${version}",
+      "artifactName": "MuzhiPet-${version}-universal.${ext}"
+    },
+    "artifactName": "MuzhiPet-${version}-universal.${ext}"
+  }
+}

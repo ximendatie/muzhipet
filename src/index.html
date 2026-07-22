@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Muzhi Pet</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="stage" aria-label="桌面宠物">
+      <div id="bubble" class="bubble" aria-live="polite"></div>
+      <button id="pet" class="pet" data-mode="sleeping" data-gait="walk" aria-label="摸摸牧之">
+        <img class="pet-walk-stand" src="../assets/walk/walk12-frames/walk12-00.png" alt="" draggable="false" />
+        <img class="pet-sprite" src="../assets/walk/walk-12-smooth.webp" alt="" draggable="false" />
+        <img class="pet-run-stand" src="../assets/run-v2/frames/run-00.png" alt="" draggable="false" />
+        <span class="pet-run-sprite" aria-hidden="true"></span>
+        <img class="pet-state pet-sitting" src="../assets/pet.png" alt="" draggable="false" />
+        <img class="pet-state pet-sleeping" src="../assets/states/sleep.png" alt="" draggable="false" />
+      </button>
+    </main>
+    <script src="./renderer.js"></script>
+  </body>
+</html>
