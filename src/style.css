@@ -175,7 +175,7 @@ body {
 }
 
 .pet[data-mode="sitting"] .pet-sitting {
-  animation: happy-idle-grounding 2.42s ease-in-out infinite;
+  animation: happy-idle-grounding 2.4s linear infinite;
 }
 
 .pet[data-direction="left"] .pet-sprite,
@@ -268,14 +268,16 @@ body {
 
 @keyframes happy-idle-grounding {
   0%,
-  52%,
   100% {
     transform: translateX(-50%) translateY(0) rotate(0) scale(1);
   }
-  28% {
+  25% {
     transform: translateX(-50%) translateY(calc(-1px * var(--scale))) rotate(0) scale(1.004, 1.012);
   }
-  74% {
+  50% {
+    transform: translateX(-50%) translateY(0) rotate(0) scale(1.002, 1.004);
+  }
+  75% {
     transform: translateX(-50%) translateY(0) rotate(0.35deg) scale(1.002, 1);
   }
 }

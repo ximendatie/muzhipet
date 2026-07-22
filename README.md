@@ -27,6 +27,7 @@ npm run dist
 ```
 
 打包完成后，通用版 DMG、ZIP 和 `.app` 会生成在 `dist/`。应用同时支持 Apple Silicon 和 Intel Mac。
+每次发布前先更新 `package.json` 与 `package-lock.json` 中的版本号；功能升级使用次版本号，修复使用补丁版本号。
 
 ## 动画素材
 
@@ -34,7 +35,8 @@ npm run dist
 
 ```bash
 ./scripts/build-run-v2.sh
-./scripts/build-idle-v2.sh
+./scripts/build-walk-v2.sh
+./scripts/build-idle-v3.sh
 ```
 
-该脚本需要 ImageMagick，以及 Codex imagegen skill 提供的 `remove_chroma_key.py` 抠图工具。
+这些脚本需要 ImageMagick、FFmpeg，以及 Codex imagegen skill 提供的 `remove_chroma_key.py` 抠图工具。
