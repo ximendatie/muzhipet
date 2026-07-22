@@ -1,0 +1,43 @@
+README.md
+  s_1f89c5d0b1819f::t_6870c560df4650 9-10,37
+package.json
+  s_1f89c5d0b1819f::t_0f07f3a60000bc 22-23
+scripts/build-idle-v2.sh
+  s_1f89c5d0b1819f::t_4a38a8baac332e 1-65
+src/index.html
+  s_1f89c5d0b1819f::t_ca2f6a6651b55e 17-22
+src/main.js
+  s_1f89c5d0b1819f::t_007db78d9897ef 19,32,42-43,208-209,217,242,250-254,263,332,338,353,547-553,579-582,611,642-646
+src/preload.js
+  s_0fe2d75ea1b03f::t_f89b4c8b69f384 8
+src/renderer.js
+  s_1f89c5d0b1819f::t_c642384f988dd1 12-62,67,81-98,104,108-113,116,119-128,136,163-164,192,194-195
+src/style.css
+  s_1f89c5d0b1819f::t_faf885eba5962e 64-66,78-94,102-103,108,112-113,119,124-125,127,132,142,146-170,177-180,185,228,230,233,240-258,269-282,290-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "c57bf6ffc8d1d8aedaf72ccc0233bfbc8f28cc2c",
+  "prompts": {},
+  "sessions": {
+    "s_0fe2d75ea1b03f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f88fc-f845-75a1-a91c-9d5211796d27",
+        "model": "unknown"
+      },
+      "human_author": "何威 <hewei.fate@bytedance.com>"
+    },
+    "s_1f89c5d0b1819f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f88fd-b04a-70c3-aeb9-2fbdef5fba52",
+        "model": "unknown"
+      },
+      "human_author": "何威 <hewei.fate@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
