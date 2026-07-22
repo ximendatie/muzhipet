@@ -1,0 +1,21 @@
+AGENTS.md
+  s_1f89c5d0b1819f::t_61579f381a7b9c 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "90c75efd463869fbc4fade333de79a67903957cc",
+  "prompts": {},
+  "sessions": {
+    "s_1f89c5d0b1819f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f88fd-b04a-70c3-aeb9-2fbdef5fba52",
+        "model": "unknown"
+      },
+      "human_author": "何威 <hewei.fate@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
