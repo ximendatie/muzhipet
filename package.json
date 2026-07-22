@@ -19,6 +19,8 @@
     "files": [
       "src/**/*",
       "assets/pet.png",
+      "assets/idle-v2/idle-8.webp",
+      "assets/idle-v2/frames/idle-00.png",
       "assets/states/sleep.png",
       "assets/walk/walk-12-smooth.webp",
       "assets/walk/walk12-frames/walk12-00.png",

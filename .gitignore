@@ -6,3 +6,7 @@ dist/
 # Rebuilt by scripts/build-run-v2.sh from assets/run-v2/source.
 assets/run-v2/raw/
 assets/run-v2/keyed/
+
+# Rebuilt by scripts/build-idle-v2.sh from assets/idle-v2/source.
+assets/idle-v2/raw/
+assets/idle-v2/keyed/

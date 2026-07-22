@@ -6,6 +6,8 @@
 
 - 鼠标左键拖动桌宠，滚轮调整大小
 - 点击桌宠触发简单互动和中文对白气泡
+- 笑脸待机包含呼吸、眨眼、耳朵和尾巴微动作
+- 睡眠、笑脸、走路和奔跑之间使用缓冲与交叉淡化过渡
 - 自动随机选择走路或奔跑，并在屏幕内往返移动
 - 右键配置宠物大小、自动活动间隔、置顶和退出
 - 程序坞菜单支持显示、隐藏、立即走路、立即奔跑和退出
@@ -32,6 +34,7 @@ npm run dist
 
 ```bash
 ./scripts/build-run-v2.sh
+./scripts/build-idle-v2.sh
 ```
 
 该脚本需要 ImageMagick，以及 Codex imagegen skill 提供的 `remove_chroma_key.py` 抠图工具。

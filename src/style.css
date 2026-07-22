@@ -61,7 +61,9 @@ body {
   display: block;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease;
+  transition:
+    opacity 420ms cubic-bezier(0.22, 0.72, 0.24, 1),
+    transform 520ms cubic-bezier(0.22, 0.72, 0.24, 1);
 }
 
 .pet-sprite,
@@ -73,7 +75,23 @@ body {
   height: var(--walk-height);
   object-fit: contain;
   transform-origin: 50% 100%;
-  will-change: transform;
+  transform: translateY(calc(7px * var(--scale))) scale(0.97) scaleX(var(--facing, 1));
+  transition:
+    opacity 180ms ease,
+    transform 420ms cubic-bezier(0.22, 0.72, 0.24, 1);
+  will-change: opacity, transform;
+}
+
+.pet-state {
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateY(calc(9px * var(--scale))) scale(0.965, 0.95);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 360ms cubic-bezier(0.22, 0.72, 0.24, 1),
+    transform 520ms cubic-bezier(0.22, 0.72, 0.24, 1);
+  will-change: opacity, transform;
 }
 
 .pet-run-sprite {
@@ -81,29 +99,37 @@ body {
 }
 
 .pet-sitting {
+  position: absolute;
+  bottom: 0;
   left: 50%;
   width: auto;
   height: 100%;
   transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .pet-sleeping {
+  position: absolute;
+  bottom: 0;
   left: 50%;
   width: 100%;
   height: auto;
   transform: translateX(-50%);
   transform-origin: 50% 80%;
+  pointer-events: none;
 }
 
 .pet[data-mode="walking"][data-gait="walk"] .pet-walk-stand,
 .pet[data-mode="walking"][data-gait="run"] .pet-run-stand,
-.pet[data-mode="sitting"] .pet-sitting,
-.pet[data-mode="sleeping"] .pet-sleeping {
+.pet[data-mode="sitting"] .pet-sitting-state,
+.pet[data-mode="sleeping"] .pet-sleeping-state {
   opacity: 1;
+  transform: translateY(0) scale(1);
 }
 
 .pet.walking[data-gait="walk"] .pet-sprite {
   opacity: 1;
+  transform: translateY(0) scale(1) scaleX(var(--facing, 1));
 }
 
 .pet.walking[data-gait="walk"] .pet-walk-stand,
@@ -113,22 +139,50 @@ body {
 
 .pet.walking[data-gait="run"] .pet-run-sprite {
   opacity: 1;
+  transform: translateY(0) scale(1) scaleX(var(--facing, 1));
   animation: run-cycle 480ms steps(12, end) infinite;
 }
 
-.pet[data-mode="sitting"] {
-  animation: sit-up 440ms cubic-bezier(0.2, 0.85, 0.3, 1.2);
+.pet[data-mode="walking"][data-gait="walk"] .pet-walk-stand,
+.pet[data-mode="walking"][data-gait="run"] .pet-run-stand {
+  transform: translateY(0) scale(1) scaleX(var(--facing, 1));
+}
+
+.pet.state-changing {
+  animation: state-settle 560ms cubic-bezier(0.22, 0.72, 0.24, 1);
+}
+
+.pet.switching-out {
+  animation: state-exit 190ms ease-in both;
+}
+
+.pet.switching-out > .pet-sprite,
+.pet.switching-out > .pet-walk-stand,
+.pet.switching-out > .pet-run-sprite,
+.pet.switching-out > .pet-run-stand,
+.pet.switching-out > .pet-state {
+  opacity: 0 !important;
+  transition-duration: 180ms;
+  transition-timing-function: ease-in;
+}
+
+.pet.gait-changing {
+  animation: gait-settle 380ms cubic-bezier(0.22, 0.72, 0.24, 1);
 }
 
 .pet[data-mode="sleeping"] .pet-sleeping {
   animation: sleep-breathe 3.2s ease-in-out infinite;
 }
 
+.pet[data-mode="sitting"] .pet-sitting {
+  animation: happy-idle-grounding 2.42s ease-in-out infinite;
+}
+
 .pet[data-direction="left"] .pet-sprite,
 .pet[data-direction="left"] .pet-walk-stand,
 .pet[data-direction="left"] .pet-run-sprite,
 .pet[data-direction="left"] .pet-run-stand {
-  transform: scaleX(-1);
+  --facing: -1;
 }
 
 .bubble {
@@ -171,15 +225,34 @@ body {
   transform: translate(-50%, 0) scale(1);
 }
 
-@keyframes sit-up {
+@keyframes state-settle {
   0% {
-    transform: translateY(14px) scale(0.94, 0.9);
+    transform: translateY(calc(6px * var(--scale))) scale(0.985, 0.96);
   }
   68% {
-    transform: translateY(-4px) scale(1.02, 1.03);
+    transform: translateY(calc(-2px * var(--scale))) scale(1.006, 1.01);
   }
   100% {
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes state-exit {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(calc(5px * var(--scale))) scale(0.988, 0.965);
+  }
+}
+
+@keyframes gait-settle {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(calc(2px * var(--scale))) scale(0.992, 0.975);
   }
 }
 
@@ -193,6 +266,20 @@ body {
   }
 }
 
+@keyframes happy-idle-grounding {
+  0%,
+  52%,
+  100% {
+    transform: translateX(-50%) translateY(0) rotate(0) scale(1);
+  }
+  28% {
+    transform: translateX(-50%) translateY(calc(-1px * var(--scale))) rotate(0) scale(1.004, 1.012);
+  }
+  74% {
+    transform: translateX(-50%) translateY(0) rotate(0.35deg) scale(1.002, 1);
+  }
+}
+
 @keyframes run-cycle {
   to {
     background-position: calc(-5040px * var(--scale)) 0;
@@ -200,7 +287,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pet[data-mode="sitting"],
+  .pet.state-changing,
+  .pet.switching-out,
+  .pet.gait-changing,
+  .pet[data-mode="sitting"] .pet-sitting,
   .pet[data-mode="sleeping"] .pet-sleeping,
   .pet.walking[data-gait="run"] .pet-run-sprite {
     animation: none;

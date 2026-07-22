@@ -16,6 +16,7 @@ let petMode = 'sleeping';
 let walkTimer = null;
 let reminderTimer = null;
 let sitTimer = null;
+let settleTimer = null;
 let walkTarget = null;
 let walkRoute = [];
 let walkVelocity = 0;
@@ -28,6 +29,7 @@ let visualWalking = false;
 let visualDirection = 1;
 let visualMotionStyle = 'walk';
 let motionStyle = 'walk';
+let motionReadyAt = 0;
 let activityIntervalMs;
 let settingsPath = null;
 
@@ -37,6 +39,8 @@ const BUBBLE_SPACE = 92;
 const WINDOW_PAD = 52;
 const WALK_TICK_MS = 16;
 const TURN_PAUSE_MS = positiveEnv('MUZHIPET_TURN_PAUSE_MS', 180);
+const MOTION_START_DELAY_MS = positiveEnv('MUZHIPET_MOTION_START_MS', 620);
+const MOTION_SETTLE_MS = positiveEnv('MUZHIPET_MOTION_SETTLE_MS', 320);
 const DEFAULT_ACTIVITY_INTERVAL_MS = 15 * 60 * 1000;
 const SITTING_DURATION_MS = positiveEnv('MUZHIPET_SITTING_MS', 6500);
 const ACTIVITY_INTERVAL_OPTIONS = [
@@ -201,6 +205,8 @@ function stopWalkingVisual() {
 }
 
 function clearWalk() {
+  clearTimeout(settleTimer);
+  settleTimer = null;
   walkTarget = null;
   walkRoute = [];
   walkVelocity = 0;
@@ -208,6 +214,7 @@ function clearWalk() {
   displayedWalkX = null;
   lastWalkTickAt = 0;
   turnPauseUntil = 0;
+  motionReadyAt = 0;
   stopWalkingVisual();
 }
 
@@ -232,6 +239,7 @@ function startNextLeg() {
   displayedWalkX = bounds.x;
   lastWalkTickAt = Date.now();
   turnPauseUntil = 0;
+  motionReadyAt = 0;
   setWalkingVisual(true, walkTarget.x < bounds.x ? -1 : 1);
   debugLog('walk-leg', `${motionStyle} ${bounds.x}->${walkTarget.x}`);
   return true;
@@ -239,7 +247,11 @@ function startNextLeg() {
 
 function finishRoundTrip() {
   clearWalk();
-  setPetMode('sleeping');
+  motionReadyAt = Number.POSITIVE_INFINITY;
+  settleTimer = setTimeout(() => {
+    settleTimer = null;
+    setPetMode('sleeping');
+  }, MOTION_SETTLE_MS);
   debugLog('round-trip-complete');
 }
 
@@ -248,6 +260,7 @@ function tickWalk() {
 
   const now = Date.now();
   if (!walkTarget) {
+    if (now < motionReadyAt) return;
     if (now < turnPauseUntil) return;
     if (!startNextLeg()) finishRoundTrip();
     return;
@@ -316,15 +329,15 @@ function scheduleNextReminder(delay = activityIntervalMs) {
 }
 
 function beginReminderWalk() {
-  if (!win || !remindersEnabled || userDragging || petMode === 'walking') return false;
+  if (!win || !remindersEnabled || userDragging || petMode !== 'sleeping') return false;
 
   clearTimeout(sitTimer);
   clearWalk();
   motionStyle = chooseMotionStyle();
   walkRoute = roundTripRoute();
+  motionReadyAt = Date.now() + MOTION_START_DELAY_MS;
   const lines = motionStyle === 'run' ? runReminderLines : reminderLines;
   setPetMode('walking', randomItem(lines));
-  startNextLeg();
   debugLog('reminder-start', motionStyle);
   return true;
 }
@@ -337,9 +350,9 @@ function beginManualMotion(style) {
   clearWalk();
   motionStyle = style === 'run' ? 'run' : 'walk';
   walkRoute = roundTripRoute();
+  motionReadyAt = Date.now() + MOTION_START_DELAY_MS;
   const lines = motionStyle === 'run' ? runReminderLines : reminderLines;
   setPetMode('walking', randomItem(lines));
-  startNextLeg();
   if (remindersEnabled) scheduleNextReminder();
   debugLog('manual-motion', motionStyle);
   return true;
@@ -531,6 +544,13 @@ function showContextMenu() {
   Menu.buildFromTemplate(template).popup({ window: win });
 }
 
+function setMousePassthrough(shouldPassThrough) {
+  if (!win || win.isDestroyed()) return;
+
+  const passthrough = Boolean(shouldPassThrough);
+  win.setIgnoreMouseEvents(passthrough, passthrough ? { forward: true } : undefined);
+}
+
 function createWindow() {
   const size = windowSizeFor();
   const workArea = screen.getPrimaryDisplay().workArea;
@@ -556,6 +576,10 @@ function createWindow() {
 
   win.setAlwaysOnTop(alwaysOnTop, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // The window includes transparent room for the speech bubble. Keep that
+  // space click-through until the renderer reports that the pointer is over
+  // the currently visible pet artwork.
+  setMousePassthrough(true);
   win.loadFile(path.join(__dirname, 'index.html'));
   win.webContents.once('did-finish-load', startPetLoop);
   win.on('show', rebuildDockMenu);
@@ -584,6 +608,7 @@ app.on('before-quit', () => {
   clearInterval(walkTimer);
   clearTimeout(reminderTimer);
   clearTimeout(sitTimer);
+  clearTimeout(settleTimer);
 });
 
 ipcMain.handle('pet:get-state', () => ({
@@ -613,6 +638,11 @@ ipcMain.on('pet:set-scale', (_event, nextScale) => {
 
 ipcMain.on('pet:show-menu', showContextMenu);
 ipcMain.on('pet:clicked', sitForAttention);
+
+ipcMain.on('pet:set-mouse-passthrough', (event, value) => {
+  if (!win || event.sender !== win.webContents) return;
+  setMousePassthrough(value);
+});
 
 ipcMain.on('pet:dragging', (_event, value) => {
   userDragging = Boolean(value);
