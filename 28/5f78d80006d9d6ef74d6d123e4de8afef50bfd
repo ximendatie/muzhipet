@@ -1,0 +1,31 @@
+README.md
+  s_1f89c5d0b1819f::t_55e7845394f64a 10
+package-lock.json
+  s_1f89c5d0b1819f::t_ca2f77405ca7a5 3,9
+scripts/build-idle-v3.sh
+  s_1f89c5d0b1819f::t_127c9d6b685a01 66-67,69-77,84
+scripts/build-walk-v2.sh
+  s_1f89c5d0b1819f::t_9cbed6462001be 54,58-59,61-69,71
+src/index.html
+  s_1f89c5d0b1819f::t_323435b1d9b699 14,16,18
+src/main.js
+  s_1f89c5d0b1819f::t_b659f76876b8ec 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "285f78d80006d9d6ef74d6d123e4de8afef50bfd",
+  "prompts": {},
+  "sessions": {
+    "s_1f89c5d0b1819f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019f88fd-b04a-70c3-aeb9-2fbdef5fba52",
+        "model": "unknown"
+      },
+      "human_author": "何威 <hewei.fate@bytedance.com>"
+    }
+  },
+  "attestation_metadata": {},
+  "remote_transcripts": {}
+}
