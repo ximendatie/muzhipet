@@ -77,10 +77,10 @@ setTimeout(() => {
   app.exit(1);
 }, 25000);
 app.whenReady().then(async () => {
-  ipcMain.handle('pet:get-state', () => ({ mode: 'sleeping', scale: 1 }));
+  ipcMain.handle('pet:get-state', () => ({ mode: 'sleeping', scale: 0.3 }));
   ipcMain.once('pet:clicked', event => event.sender.send('pet:mode', { mode: 'sitting' }));
   const win = new BrowserWindow({
-    show: false, transparent: true, frame: false,
+    show: false, transparent: true, frame: false, width: 230, height: 267,
     webPreferences: { preload: path.resolve(__dirname, '../src/preload.js'), backgroundThrottling: false },
   });
   const web = win.webContents;
@@ -91,6 +91,13 @@ app.whenReady().then(async () => {
       features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }],
     });
     await win.loadFile(path.resolve(__dirname, '../src/index.html'));
+    // A stale animation transform can clip the rendered dog even though
+    // getBoundingClientRect() still reports a centered sleeping image.
+    await web.executeJavaScript("document.querySelector('.pet-sleeping').decode()");
+    const center = await web.capturePage({ x: 110, y: 216, width: 10, height: 10 });
+    if (center.isEmpty() || center.toBitmap()[3] < 240) {
+      throw new Error('Sleeping pet clipped at 30% scale');
+    }
     await web.executeJavaScript(`(${testWake})(${reduced})`);
   }
   console.log('Wake playback, transparency, re-entry, click interruption and reduced motion passed.');
