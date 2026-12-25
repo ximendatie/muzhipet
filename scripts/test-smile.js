@@ -17,14 +17,43 @@ async function testSmile(reduced) {
   }
 
   await Promise.all([sleep.decode(), stand.decode()]);
-  const { x, y, width, height } = sleep.getBoundingClientRect();
+  const pose = reduced ? sleep : video;
+  await until(() => !pose.hidden && (reduced || video.readyState >= 2), 'Sleep pose not ready');
+  const { x, y, width, height } = pose.getBoundingClientRect();
   pet.dispatchEvent(new MouseEvent('mousemove', {
-    bubbles: true, clientX: x + width / 2, clientY: y + height / 2,
+    bubbles: true, clientX: x + width / 2, clientY: y + height * 0.8,
   }));
   await wait(650);
-  if (pet.dataset.mode !== 'sleeping' || sleep.hidden || !video.paused) {
+  if (pet.dataset.mode !== 'sleeping' || pose.hidden || !video.paused) {
     throw new Error('Hover interrupted sleep');
   }
+
+  // Compare on a solid background so invisible RGB doesn't affect the
+  // result. The PNG's full 1080px-wide box ends 36px above the baseline.
+  const canvas = document.createElement('canvas');
+  canvas.width = 680;
+  canvas.height = 540;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  function snapshot(source) {
+    ctx.fillStyle = '#273043';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (source === sleep) {
+      const h = Math.round(540 * sleep.naturalHeight / sleep.naturalWidth);
+      ctx.drawImage(sleep, 70, 522 - h, 540, h);
+    } else {
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    }
+    return ctx.getImageData(50, 300, 580, 240).data;
+  }
+  const reference = snapshot(sleep);
+  function checkPose(label) {
+    const pixels = snapshot(pose);
+    let error = 0;
+    for (let i = 0; i < pixels.length; i++) error += Math.abs(pixels[i] - reference[i]);
+    const mean = error / (pixels.length * 0.75);
+    if (mean > 4) throw new Error(`${label} differs from sleep.png (mean error ${mean})`);
+  }
+  checkPose('Opening frame');
   pet.click();
   await until(() => pet.dataset.mode === 'smiling', 'Click did not trigger a smile');
   if (reduced) {
@@ -43,8 +72,10 @@ async function testSmile(reduced) {
       throw new Error('Expected a transparent clip with a standing dog');
     }
   }
-  await until(() => pet.dataset.mode === 'sleeping' && !sleep.hidden && stand.hidden && video.hidden,
+  await until(() => pet.dataset.mode === 'sleeping' && !pose.hidden && stand.hidden && video.paused,
     'Smile did not return to sleep', reduced ? 8000 : video.duration * 1000 + 500);
+  if (!reduced && !video.ended) throw new Error('Expected the final video frame to remain visible');
+  checkPose('Restored pose');
   pet.click();
   await until(() => pet.dataset.mode === 'smiling', 'Second greeting failed');
 }

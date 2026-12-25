@@ -48,49 +48,65 @@ function trackVideoFrame() {
   frameCallback = smile.requestVideoFrameCallback(trackVideoFrame);
 }
 
-function show(next) {
-  if (artwork === next) return;
-  if (artwork === smile) {
+function show(next, mode) {
+  if (frameCallback != null) {
     smile.cancelVideoFrameCallback(frameCallback);
-    smile.pause();
+    frameCallback = null;
   }
-  artwork.hidden = true;
-  artwork = next;
-  artwork.hidden = false;
-  pet.dataset.mode = next === sleep ? 'sleeping' : 'smiling';
+  if (artwork !== next) {
+    artwork.hidden = true;
+    artwork = next;
+    artwork.hidden = false;
+  }
+  pet.dataset.mode = mode;
   maskValid = false;
-  if (next === smile) trackVideoFrame();
+  if (next === smile && mode === 'smiling') trackVideoFrame();
   else syncMouse();
 }
 
 function rest() {
   clearTimeout(smileTimer);
   smile.pause();
-  show(sleep);
+  // The clip starts and ends on sleep.png. Keep the decoded frame on
+  // screen so the browser never has to resample a different layer at rest.
+  const ready = !smile.error && smile.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+  if (ready && !smile.ended && smile.currentTime > 0) smile.currentTime = 0;
+  show(ready && !reducedMotion.matches ? smile : sleep, 'sleeping');
 }
 
 function showStillSmile() {
-  show(stand);
+  show(stand, 'smiling');
   clearTimeout(smileTimer);
   smileTimer = setTimeout(rest, SMILE_DURATION_MS);
 }
 
 async function greet() {
-  if (artwork !== sleep || !smile.paused) return;
+  if (pet.dataset.mode !== 'sleeping' || !smile.paused) return;
   if (!smile.src || smile.error || reducedMotion.matches) return showStillSmile();
 
   try {
     smile.currentTime = 0;
     await smile.play();
-    if (!smile.paused) show(smile);
+    if (smile.paused) return;
+    // A click can land mid-breath. Release that small stretch over the
+    // opening frames instead of snapping back to the unscaled pose.
+    const breath = getComputedStyle(smile).transform;
+    show(smile, 'smiling');
+    if (breath !== 'none') {
+      smile.animate([{ transform: breath }, { transform: 'none' }], 180);
+    }
   } catch (error) {
     if (error.name !== 'AbortError') showStillSmile();
   }
 }
 
+smile.addEventListener('loadeddata', () => {
+  if (smile.paused && pet.dataset.mode === 'sleeping') rest();
+});
 smile.addEventListener('ended', rest);
 smile.addEventListener('error', () => {
-  if (artwork === smile) showStillSmile();
+  if (pet.dataset.mode === 'sleeping') rest();
+  else showStillSmile();
 });
 reducedMotion.addEventListener('change', rest);
 document.addEventListener('visibilitychange', () => {

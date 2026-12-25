@@ -3,7 +3,7 @@
 牧之默认趴睡。单击后，它在原地站起来，看着你笑，再趴回去睡觉。鼠标悬停不会唤醒，播放期间连点也不会重播。没有自动活动、提醒或对白。
 
 - 拖动牧之调整位置，滚轮缩放。右键或程序坞菜单可调整大小、置顶、隐藏或退出。
-- 睡姿使用 `assets/states/sleep.png`。点击时播放本地静音透明视频 `assets/states/smile.webm`，约 5 秒。启用「减少动态效果」或视频不可用时显示站姿笑脸图，6.5 秒后恢复睡姿。
+- 本地透明视频 `assets/states/smile.webm` 的首尾帧都来自 `assets/states/sleep.png`。单击播放约 5 秒，播完停在末帧，并恢复轻微呼吸。启用「减少动态效果」或视频不可用时显示站姿笑脸图，6.5 秒后恢复睡姿。
 - 安装包只包含以上两种姿态需要的素材。历史素材保留在仓库中，运行时不加载。
 
 ## 运行和打包
@@ -34,11 +34,11 @@ npm test
 npm start
 ```
 
-脚本会去掉音轨、按第一帧睡姿对齐脚底、逐帧抠绿，并在编码成功后替换 `assets/states/smile.webm`。可传入第二个参数指定其他输出路径。建议先确认首帧是完整睡姿，主体与背景分离，最后一帧也能接回原睡姿。满意后执行 `npm run dist` 更新打包版本。
+脚本会去掉音轨、按第一帧睡姿对齐脚底、逐帧抠绿，用睡姿原图统一首尾的大小和位置。普通导入会在结尾增加 10 帧用于衔接。脚本在编码成功后替换 `assets/states/smile.webm`。可传入第二个参数指定其他输出路径。建议先确认首帧是完整睡姿，主体与背景分离，最后一帧也能接回原睡姿。满意后执行 `npm run dist` 更新打包版本。
 
 ## 本版素材
 
-即梦 Seedance 1.0 Fast 以 [smile-start.png](assets/states/smile-start.png) 为首帧生成 [smile-chroma.mp4](assets/states/smile-chroma.mp4)。从这条原片重建时使用以下命令。仅这条原片需要 `--jimeng` 参数来柔化尾尖截边并调整最后六帧的闭眼衔接。
+即梦 Seedance 1.0 Fast 以 [smile-start.png](assets/states/smile-start.png) 为首帧生成 [smile-chroma.mp4](assets/states/smile-chroma.mp4)。从这条原片重建时使用以下命令。仅这条原片需要 `--jimeng` 参数来柔化尾尖截边并利用开头和结尾的停顿衔接睡姿，保持原有的 121 帧时长。
 
 ```bash
 python3 scripts/build-smile.py --jimeng assets/states/smile-chroma.mp4

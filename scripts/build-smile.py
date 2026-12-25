@@ -35,20 +35,40 @@ def key_frame(frame, number):
     return cv2.merge((blue, green, red, matte)), stats[main, :4]
 
 
-def settle(last, first, steps):
-    # Only bridge the small mismatch between two lying poses. Estimate
-    # motion in both directions before blending so the muzzle stays sharp.
+def sleep_canvas():
+    # Match the entire PNG box, including wispy alpha at the edges. A
+    # thresholded silhouette is smaller and would enlarge the dog at rest.
+    image = cv2.imread(str(OUTPUT.with_name("sleep.png")), cv2.IMREAD_UNCHANGED)
+    if image is None or image.shape[-1] != 4:
+        raise ValueError("无法读取透明睡姿图 sleep.png")
+    height = round(SLEEP_WIDTH * image.shape[0] / image.shape[1])
+    left = (WIDTH - SLEEP_WIDTH) // 2
+    bottom = HEIGHT - BOTTOM
+    canvas = np.zeros((HEIGHT, WIDTH, 4), np.uint8)
+    canvas[bottom-height:bottom, left:left+SLEEP_WIDTH] = cv2.resize(
+        image, (SLEEP_WIDTH, height), interpolation=cv2.INTER_AREA)
+    return canvas
+
+
+def settle(last, rest, steps):
+    # Both poses are now in the same coordinate system. Only estimate
+    # motion near the dog, not in the empty headroom above it.
     motion = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-    a, b = (cv2.cvtColor(f, cv2.COLOR_BGRA2GRAY) for f in (last, first))
-    forward = cv2.GaussianBlur(motion.calc(a, b, None).clip(-32, 32), (0, 0), 9)
-    backward = cv2.GaussianBlur(motion.calc(b, a, None).clip(-32, 32), (0, 0), 9)
+    y = min(cv2.boundingRect(f[:, :, 3])[1] for f in (last, rest))
+    start, end = last[y:], rest[y:]
+    a, b = (cv2.cvtColor(f, cv2.COLOR_BGRA2GRAY) for f in (start, end))
+    forward = cv2.GaussianBlur(motion.calc(a, b, None).clip(-44, 44), (0, 0), 12)
+    backward = cv2.GaussianBlur(motion.calc(b, a, None).clip(-44, 44), (0, 0), 12)
     grid = np.indices(a.shape, dtype=np.float32)[::-1].transpose(1, 2, 0)
-    for i in range(1, steps + 1):
+    for i in range(1, steps):
         t = i / steps
         t = t * t * (3 - 2 * t)
-        out = cv2.remap(last, grid - t * forward, None, cv2.INTER_LINEAR)
-        back = cv2.remap(first, grid - (1 - t) * backward, None, cv2.INTER_LINEAR)
-        yield cv2.addWeighted(out, 1 - t, back, t, 0)
+        out = cv2.remap(start, grid - t * forward, None, cv2.INTER_LINEAR)
+        back = cv2.remap(end, grid - (1 - t) * backward, None, cv2.INTER_LINEAR)
+        frame = np.zeros_like(rest)
+        frame[y:] = cv2.addWeighted(out, 1 - t, back, t, 0)
+        yield frame
+    yield rest
 
 
 def encode(video, destination, jimeng):
@@ -56,6 +76,9 @@ def encode(video, destination, jimeng):
     if not np.isfinite(fps) or fps <= 0:
         raise ValueError("无法读取视频帧率")
     expected = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
+    skip_start, skip_end = (6, 4) if jimeng else (0, 0)
+    if jimeng and expected <= skip_start + skip_end:
+        raise ValueError("即梦原片帧数不足，无法调整首尾")
     command = [
         "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra",
         "-s", f"{WIDTH}x{HEIGHT}", "-r", str(fps), "-i", "-", "-an",
@@ -63,7 +86,9 @@ def encode(video, destination, jimeng):
         "-crf", "17", "-b:v", "0", "-row-mt", "1", "-threads", "6", "-speed", "3",
         "-metadata", "comment=AI-generated desktop pet animation", str(destination),
     ]
+    rest = sleep_canvas()
     count = 0
+    written = 0
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         while True:
             ok, frame = video.read()
@@ -78,13 +103,12 @@ def encode(video, destination, jimeng):
                 dx = WIDTH / 2 - scale * (x + width / 2)
                 dy = HEIGHT - BOTTOM - scale * (y + height)
                 transform = np.array([[scale, 0, dx], [0, scale, dy]])
-                first = subject
 
+            # Reuse the still frames at either end of the Jimeng source
+            # for a gradual return and a brief hold before playback ends.
+            if count <= skip_start or (skip_end and count > expected - skip_end):
+                continue
             if jimeng:
-                # Our 5s source opens on six near-identical frames. Reuse
-                # their time for closing the eyes after lying down.
-                if count <= 6:
-                    continue
                 # The wagging tail reaches the right camera edge.
                 subject[:, -26:, 3] = subject[:, -26:, 3] * np.linspace(1, 0, 26)
 
@@ -93,16 +117,25 @@ def encode(video, destination, jimeng):
                     or scale * (left + w) + dx > WIDTH or scale * (top + h) + dy > HEIGHT):
                 raise ValueError(f"第 {count} 帧主体超出桌宠画布，请固定镜头并让牧之原地起身")
             canvas = cv2.warpAffine(subject, transform, (WIDTH, HEIGHT))
+            # Ease out of the same still on click, before the head lifts.
+            if written < 5:
+                t = written / 5
+                t = t * t * (3 - 2 * t)
+                canvas = cv2.addWeighted(rest, 1 - t, canvas, t, 0)
             encoder.stdin.write(canvas.tobytes())
-        if jimeng and count > 6:
-            for frame in settle(subject, first, 6):
-                encoder.stdin.write(cv2.warpAffine(frame, transform, (WIDTH, HEIGHT)).tobytes())
+            written += 1
+        if written:
+            for frame in settle(canvas, rest, 9):
+                encoder.stdin.write(frame.tobytes())
+                written += 1
+            encoder.stdin.write(rest.tobytes())
+            written += 1
         encoder.stdin.close()
         if encoder.wait():
             raise RuntimeError("透明视频编码失败，请检查 FFmpeg 的 libvpx-vp9 支持")
     if not count or (expected > 0 and count < expected):
         raise ValueError(f"视频未完整解码，已读取 {count} 帧，预期 {expected} 帧")
-    return count, fps
+    return written, fps
 
 
 def build(source, output, jimeng):

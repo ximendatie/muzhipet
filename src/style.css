@@ -47,11 +47,12 @@ body {
   width: calc(100% * 1360 / 1080);
   left: calc(-100% * 140 / 1080);
   bottom: calc(-14px * var(--scale));
+  transform-origin: 50% calc(100% - 14px * var(--scale));
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #sleep {
-    animation: breathe 3.2s ease-in-out infinite;
+  #pet[data-mode="sleeping"] > :is(#sleep, #smile) {
+    animation: breathe 3.2s ease-in-out 180ms infinite;
   }
 }
 
