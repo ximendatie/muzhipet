@@ -104,7 +104,8 @@ body {
   pointer-events: none;
 }
 
-.pet-sleeping {
+.pet-sleeping,
+.pet-wake {
   position: absolute;
   bottom: 0;
   left: 50%;
@@ -113,6 +114,21 @@ body {
   transform: translateX(-50%);
   transform-origin: 50% 80%;
   pointer-events: none;
+}
+
+.pet-wake,
+.pet.waking .pet-sleeping {
+  visibility: hidden;
+}
+
+.pet-wake {
+  /* The 1200px video retains ear room around the 1132px sleeping pose. */
+  width: 106%;
+  bottom: calc(-1px * var(--scale));
+}
+
+.pet.waking .pet-wake {
+  visibility: visible;
 }
 
 .pet[data-mode="walking"][data-gait="walk"] .pet-walk-stand,
@@ -165,7 +181,7 @@ body {
   animation: gait-settle 380ms cubic-bezier(0.22, 0.72, 0.24, 1);
 }
 
-.pet[data-mode="sleeping"] .pet-sleeping {
+.pet[data-mode="sleeping"]:not(.waking) .pet-sleeping {
   animation: sleep-breathe 3.2s ease-in-out infinite;
 }
 
@@ -257,7 +273,7 @@ body {
     transform: translateX(-50%) translateY(0) scale(1);
   }
   50% {
-    transform: translateX(-50%) translateY(-1px) scale(1.006, 1.025);
+    transform: translateX(-50%) scaleY(1.012);
   }
 }
 
@@ -282,7 +298,7 @@ body {
   .pet.switching-out,
   .pet.gait-changing,
   .pet[data-mode="sitting"] .pet-sitting,
-  .pet[data-mode="sleeping"] .pet-sleeping,
+  .pet[data-mode="sleeping"]:not(.waking) .pet-sleeping,
   .pet.walking[data-gait="run"] .pet-run-sprite {
     animation: none;
   }

@@ -1,6 +1,10 @@
 const pet = document.querySelector('#pet');
 const bubble = document.querySelector('#bubble');
 const root = document.documentElement;
+const sleepImage = pet.querySelector('.pet-sleeping');
+const wakeVideo = pet.querySelector('.pet-wake');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const WAKE_DELAY_MS = 280;
 
 let currentScale = 0.5;
 let currentMode = 'sleeping';
@@ -14,6 +18,9 @@ let mousePassthrough = null;
 const transitionTimers = new Map();
 let modeSwapTimer = null;
 let pendingMode = null;
+let wakeTimer = null;
+let wakeFrame = null;
+let greetedOnHover = false;
 
 function restartTransition(className, durationMs) {
   pet.classList.remove(className);
@@ -29,7 +36,7 @@ function restartTransition(className, durationMs) {
 
 function visiblePetArtwork() {
   if (currentMode === 'sitting') return pet.querySelector('.pet-sitting');
-  if (currentMode === 'sleeping') return pet.querySelector('.pet-sleeping');
+  if (currentMode === 'sleeping') return pet.classList.contains('waking') ? wakeVideo : sleepImage;
 
   const isRun = pet.dataset.gait === 'run';
   if (pet.classList.contains('walking')) {
@@ -38,16 +45,33 @@ function visiblePetArtwork() {
   return pet.querySelector(isRun ? '.pet-run-stand' : '.pet-walk-stand');
 }
 
+// The video includes transparent headroom above the sleeping dog. Only
+// intercept desktop clicks where the current pose has visible pixels.
+const mask = document.createElement('canvas');
+mask.width = 128;
+mask.height = 80;
+const maskContext = mask.getContext('2d', { willReadFrequently: true });
+let maskSource = null;
+
+function hitsSleepingPose(artwork, x, y) {
+  if (maskSource !== artwork) {
+    maskContext.clearRect(0, 0, mask.width, mask.height);
+    maskContext.drawImage(artwork, 0, 0, mask.width, mask.height);
+    maskSource = artwork;
+  }
+  return maskContext.getImageData(x * mask.width, y * mask.height, 1, 1).data[3] > 32;
+}
+
 function pointerIsOverVisiblePet(point) {
   if (!point) return false;
   const artwork = visiblePetArtwork();
   if (!artwork) return false;
 
   const bounds = artwork.getBoundingClientRect();
-  return point.x >= bounds.left
-    && point.x <= bounds.right
-    && point.y >= bounds.top
-    && point.y <= bounds.bottom;
+  if (point.x < bounds.left || point.x >= bounds.right
+    || point.y < bounds.top || point.y >= bounds.bottom) return false;
+  return currentMode !== 'sleeping' || hitsSleepingPose(artwork,
+    (point.x - bounds.left) / bounds.width, (point.y - bounds.top) / bounds.height);
 }
 
 function syncMousePassthrough() {
@@ -60,6 +84,66 @@ function syncMousePassthrough() {
 function syncMousePassthroughAfterLayout() {
   requestAnimationFrame(syncMousePassthrough);
 }
+
+function cancelWakeTimer() {
+  clearTimeout(wakeTimer);
+  wakeTimer = null;
+}
+
+function stopWake() {
+  cancelWakeTimer();
+  if (wakeFrame !== null) wakeVideo.cancelVideoFrameCallback(wakeFrame);
+  wakeFrame = null;
+  wakeVideo.pause();
+  pet.classList.remove('waking');
+  syncMousePassthroughAfterLayout();
+}
+
+function trackWakeFrame() {
+  if (!pet.classList.contains('waking')) return;
+  maskSource = null;
+  syncMousePassthrough();
+  wakeFrame = wakeVideo.requestVideoFrameCallback(trackWakeFrame);
+}
+
+function canWake() {
+  return currentMode === 'sleeping' && !pendingMode && !dragging
+    && !reducedMotion.matches && !wakeVideo.error && !document.hidden;
+}
+
+function updateWakeHover() {
+  if (mousePassthrough) {
+    greetedOnHover = false;
+    cancelWakeTimer();
+    return;
+  }
+  if (!canWake() || greetedOnHover) return;
+  greetedOnHover = true;
+  if (!wakeVideo.paused) return;
+  wakeTimer = setTimeout(() => {
+    wakeTimer = null;
+    if (!canWake() || !pointerIsOverVisiblePet(lastPointerClient)) return;
+    wakeVideo.currentTime = 0;
+    wakeVideo.play().catch(stopWake);
+  }, WAKE_DELAY_MS);
+}
+
+// Keep the still visible until the decoder has a frame to present.
+wakeVideo.addEventListener('playing', () => {
+  if (!canWake()) return stopWake();
+  if (pet.classList.contains('waking')) return;
+  pet.classList.add('waking');
+  trackWakeFrame();
+});
+wakeVideo.addEventListener('ended', stopWake);
+wakeVideo.addEventListener('error', stopWake);
+reducedMotion.addEventListener('change', stopWake);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    greetedOnHover = false;
+    stopWake();
+  }
+});
 
 function setScale(scale) {
   currentScale = Math.min(2.2, Math.max(0.3, scale));
@@ -81,11 +165,13 @@ function setMode(state) {
   if (state.mode === currentMode && pendingMode === null) return;
 
   pendingMode = state.mode;
+  cancelWakeTimer();
   clearTimeout(modeSwapTimer);
   pet.classList.remove('state-changing');
   pet.classList.add('switching-out');
 
   modeSwapTimer = setTimeout(() => {
+    stopWake();
     const previousMode = currentMode;
     currentMode = pendingMode;
     pendingMode = null;
@@ -119,15 +205,18 @@ function setWalking(state) {
 window.addEventListener('mousemove', (event) => {
   lastPointerClient = { x: event.clientX, y: event.clientY };
   syncMousePassthrough();
+  updateWakeHover();
 });
 
 document.documentElement.addEventListener('mouseleave', () => {
   lastPointerClient = null;
   syncMousePassthrough();
+  updateWakeHover();
 });
 
 pet.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
+  cancelWakeTimer();
   dragging = true;
   moved = false;
   pointerId = event.pointerId;
@@ -178,6 +267,7 @@ window.addEventListener('wheel', (event) => {
 
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
+  cancelWakeTimer();
   window.petApi.showMenu();
 });
 
