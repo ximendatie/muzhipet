@@ -1,12 +1,12 @@
 {
   "name": "muzhipet",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "牧之的 macOS 桌面宠物。",
   "author": "Muzhi Pet",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "electron scripts/test-wake.js",
+    "test": "electron scripts/test-smile.js",
     "dist": "electron-builder --mac"
   },
   "devDependencies": {
@@ -19,15 +19,9 @@
     "asar": true,
     "files": [
       "src/**/*",
-      "assets/pet.png",
-      "assets/idle-v3/idle-144.webp",
-      "assets/idle-v3/frames/idle-00.png",
       "assets/states/sleep.png",
-      "assets/states/wake.webm",
-      "assets/walk/walk-43-smooth.webp",
-      "assets/walk/walk12-frames/walk12-00.png",
-      "assets/run-v2/run-29-smooth.webp",
-      "assets/run-v2/frames/run-00.png"
+      "assets/states/stand-smile.png",
+      "assets/states/smile.webm"
     ],
     "directories": {
       "output": "dist",

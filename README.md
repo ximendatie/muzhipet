@@ -1,60 +1,61 @@
 # 牧之桌宠
 
-使用真实角色照片制作的 macOS 桌面宠物。窗口透明、无边框，可在桌面随机走路或奔跑。
+牧之默认趴睡。单击后，它在原地站起来，看着你笑，再趴回去睡觉。鼠标悬停不会唤醒，播放期间连点也不会重播。没有自动活动、提醒或对白。
 
-## 功能
+- 拖动牧之调整位置，滚轮缩放。右键或程序坞菜单可调整大小、置顶、隐藏或退出。
+- 睡姿使用 `assets/states/sleep.png`。点击时播放本地静音透明视频 `assets/states/smile.webm`，约 5 秒。启用「减少动态效果」或视频不可用时显示站姿笑脸图，6.5 秒后恢复睡姿。
+- 安装包只包含以上两种姿态需要的素材。历史素材保留在仓库中，运行时不加载。
 
-- 鼠标左键拖动桌宠，滚轮调整大小
-- 在睡着的牧之身上停留约 0.28 秒，牧之会睁眼、抬头看你，再趴下睡觉。移开鼠标再回来可以重新触发
-- 点击桌宠触发简单互动和中文对白气泡
-- 笑脸待机包含呼吸、眨眼、耳朵和尾巴微动作
-- 待机、走路和奔跑动画以约 60fps 播放，窗口移动以 120Hz 采样
-- 睡眠、笑脸、走路和奔跑之间使用缓冲与交叉淡化过渡
-- 自动随机选择走路或奔跑，并在屏幕内往返移动
-- 右键配置宠物大小、自动活动间隔、置顶和退出
-- 程序坞菜单支持显示、隐藏、立即走路、立即奔跑和退出
-- 自动保存大小、活动间隔和置顶设置
-
-## 本地运行
+## 运行和打包
 
 ```bash
-npm install
+npm ci
+npm test
 npm start
 ```
 
-运行 `npm test` 可在隐藏的 Electron 窗口中验证悬停、透明视频解码、播放结束、点击打断和系统「减少动态效果」设置。
+运行 `npm run dist` 生成支持 Intel 和 Apple Silicon 的 macOS 通用版，输出到 `dist/`。发布前同步更新 `package.json` 和 `package-lock.json` 的版本，功能升级使用次版本号，修复使用补丁版本号。
 
-## 打包
+## 用 Gemini 替换点击动画
 
-```bash
-npm run dist
-```
+1. 登录 [Gemini](https://gemini.google.com/)，在左侧边栏选择「制作视频」。个人账号需订阅 Google AI 方案，单位账号需符合条件的 Workspace 许可，使用者须年满 18 岁。参见 [Google 官方帮助](https://support.google.com/gemini/answer/16126339?hl=zh-Hans)。
+2. 依次添加[第一张绿幕睡姿图](assets/states/smile-start.png)和[第二张站姿笑脸参考图](assets/states/stand-smile.png)。使用正方形构图，给耳尖和尾巴留空间。粘贴下面的提示词。
+3. 生成后先检查四爪、鼻头、毛色和首尾姿势。使用视频下方的分享菜单下载视频。若尾巴出画或结尾没有闭眼，可在同一对话中要求修正。
 
-打包完成后，通用版 DMG、ZIP 和 `.app` 会生成在 `dist/`。应用同时支持 Apple Silicon 和 Intel Mac。
-每次发布前先更新 `package.json` 与 `package-lock.json` 中的版本号；功能升级使用次版本号，修复使用补丁版本号。
+> 生成一段约 6 秒的写实宠物视频，固定机位、连续镜头。图一是第一帧，也是结束姿势。图二仅用于参考同一只陨石色边牧站立时的脸、体态和笑容。全程只有这一只狗。前 2 秒，牧之从趴睡中睁眼抬头，前爪撑起胸口，后腿伸直，原地站起来。第 2 到 4 秒，四只爪子踩地，臀部与肩部齐高，身体侧向，转头直视镜头，耳朵竖起，眼睛微眯，张嘴露出一点粉舌，开心地对主人笑。最后 2 秒，闭嘴，屈腿趴下，下巴枕回前爪，闭眼，回到图一。保持粉黑斑鼻、白鼻梁和灰黑毛纹一致。全身和耳尖、尾尖始终入画，尾巴贴近身体。保持图一的纯亮绿色背景和固定光线，无地平线、道具、阴影、字幕、运镜或声音。不要走动、跳跃或停在坐姿。
 
-## 动画素材
+## 抠绿和导入
 
-### 睡姿唤醒
-
-即梦 Seedance 1.0 Fast 以 `assets/states/sleep-chroma.png` 为首帧生成了绿幕视频 `assets/states/wake-chroma.mp4`。运行时仅使用本地静音透明视频 `wake.webm`（VP9 Alpha，24 fps，约 5 秒），无需联网。开启「减少动态效果」或视频加载失败时保留睡姿图和单击互动。
-
-重新制作透明视频需要 Python 3、NumPy、OpenCV 和带 libvpx 的 FFmpeg。
+需要 Python 3、NumPy、OpenCV 和支持 libvpx-vp9 的 FFmpeg。把下载的视频保存为 `~/Downloads/muzhi.mp4`，在项目根目录运行以下命令。
 
 ```bash
-python3 scripts/build-wake.py
+python3 scripts/build-smile.py ~/Downloads/muzhi.mp4
+npm test
+npm start
 ```
 
-脚本按这条视频的 121 帧逐帧抠绿、去溢色，用光流校正最后 6 帧相对首帧的位置，保留原视频的动作和帧数。更换源视频时，需重新核对脚本中的裁切范围、帧数和 `src/style.css` 中的 `.pet-wake` 对齐参数。
+脚本会去掉音轨、按第一帧睡姿对齐脚底、逐帧抠绿，并在编码成功后替换 `assets/states/smile.webm`。可传入第二个参数指定其他输出路径。建议先确认首帧是完整睡姿，主体与背景分离，最后一帧也能接回原睡姿。满意后执行 `npm run dist` 更新打包版本。
 
-### 坐姿、行走和奔跑
+## 本版素材
 
-运行时素材位于 `assets/`。奔跑动画可以通过以下命令从保留的绿幕源图重新生成：
+即梦 Seedance 1.0 Fast 以 [smile-start.png](assets/states/smile-start.png) 为首帧生成 [smile-chroma.mp4](assets/states/smile-chroma.mp4)。从这条原片重建时使用以下命令。仅这条原片需要 `--jimeng` 参数来柔化尾尖截边并调整最后六帧的闭眼衔接。
 
 ```bash
-./scripts/build-run-v2.sh
-./scripts/build-walk-v2.sh
-./scripts/build-idle-v3.sh
+python3 scripts/build-smile.py --jimeng assets/states/smile-chroma.mp4
 ```
 
-这些脚本需要 ImageMagick、FFmpeg，以及 Codex imagegen skill 提供的 `remove_chroma_key.py` 抠图工具。
+<details>
+<summary>即梦原片提示词</summary>
+
+一个固定机位的真实宠物全身镜头，只有同一只陨石色边境牧羊犬。0–1.6秒：熟睡的狗狗听见主人，迅速睁眼抬头，前爪撑起胸口，后腿蹬地伸直，原地完全站起来，四只爪子着地，臀部抬高与肩齐平。1.6–3.6秒：保持四腿直立站姿，身体侧对镜头，头转向镜头直视主人，耳朵竖起，开心地微眯眼，咧嘴吐出小粉舌，露出灿烂温柔的狗狗笑容。3.6–5秒：原地趴回前爪上，慢慢闭眼，恢复首帧睡姿。保持灰黑白长毛花纹、白鼻梁、粉黑斑鼻不变。始终原地，禁止坐姿、走路和跳跃。全身四脚耳尖尾巴一直在画面内，大小不变。纯亮绿色绿幕固定不变，无地面线，无阴影，无其他物品，无文字。全程无运镜无切镜无变焦，静音。
+
+</details>
+
+<details>
+<summary>内置 imagegen 站姿笑脸图提示词</summary>
+
+参考图为 `assets/pet.png` 和 `assets/idle-v3/frames/idle-00.png`，输出为 `assets/states/stand-smile.png`。
+
+Create a production-ready transparent desktop pet sprite, a single photorealistic full-length cutout of this very same adult lean blue merle Border Collie, Muzhi. Use reference 1 for his exact face, ears, eyes, black and pink mottled butterfly nose, white blaze and smile. Reference 2 clarifies his markings. Change his pose to STANDING high on all four legs, not sitting. Body in 3/4 view with his head toward the left of frame and his rump and lowered fluffy white-tipped tail extending toward the right. Face turned directly to camera, happy squinting dark eyes with catchlights and relaxed joyful open mouth showing a little pink tongue, looking lovingly at his owner. Clearly separate all four paws supporting his weight on a level floor, forelegs extended vertically, rump raised level with shoulders, show his long silver-grey back with irregular charcoal spots, soft white chest and legs. Clean natural diffuse light, fine wisps of fur, no accessories, no outlines, no floor or shadow. Full ears, paws, tail in frame with small clear margins, no objects, no text. Real alpha transparency.
+
+</details>

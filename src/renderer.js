@@ -1,285 +1,160 @@
 const pet = document.querySelector('#pet');
-const bubble = document.querySelector('#bubble');
-const root = document.documentElement;
-const sleepImage = pet.querySelector('.pet-sleeping');
-const wakeVideo = pet.querySelector('.pet-wake');
+const sleep = document.querySelector('#sleep');
+const stand = document.querySelector('#stand');
+const smile = document.querySelector('#smile');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const WAKE_DELAY_MS = 280;
+const SMILE_DURATION_MS = 6500;
 
 let currentScale = 0.5;
-let currentMode = 'sleeping';
-let dragging = false;
-let pointerId = null;
-let lastPoint = null;
+let artwork = sleep;
+let smileTimer;
+let frameCallback;
+let drag = null;
 let moved = false;
-let bubbleTimer = null;
-let lastPointerClient = null;
-let mousePassthrough = null;
-const transitionTimers = new Map();
-let modeSwapTimer = null;
-let pendingMode = null;
-let wakeTimer = null;
-let wakeFrame = null;
-let greetedOnHover = false;
+let pointer = null;
+let passthrough = null;
 
-function restartTransition(className, durationMs) {
-  pet.classList.remove(className);
-  void pet.offsetWidth;
-  pet.classList.add(className);
-
-  clearTimeout(transitionTimers.get(className));
-  transitionTimers.set(className, setTimeout(() => {
-    pet.classList.remove(className);
-    transitionTimers.delete(className);
-  }, durationMs));
-}
-
-function visiblePetArtwork() {
-  if (currentMode === 'sitting') return pet.querySelector('.pet-sitting');
-  if (currentMode === 'sleeping') return pet.classList.contains('waking') ? wakeVideo : sleepImage;
-
-  const isRun = pet.dataset.gait === 'run';
-  if (pet.classList.contains('walking')) {
-    return pet.querySelector(isRun ? '.pet-run-sprite' : '.pet-sprite');
-  }
-  return pet.querySelector(isRun ? '.pet-run-stand' : '.pet-walk-stand');
-}
-
-// The video includes transparent headroom above the sleeping dog. Only
-// intercept desktop clicks where the current pose has visible pixels.
+// Only the dog's silhouette should intercept clicks on the desktop.
 const mask = document.createElement('canvas');
 mask.width = 128;
-mask.height = 80;
-const maskContext = mask.getContext('2d', { willReadFrequently: true });
-let maskSource = null;
+mask.height = 112;
+const context = mask.getContext('2d', { willReadFrequently: true });
+let maskValid = false;
 
-function hitsSleepingPose(artwork, x, y) {
-  if (maskSource !== artwork) {
-    maskContext.clearRect(0, 0, mask.width, mask.height);
-    maskContext.drawImage(artwork, 0, 0, mask.width, mask.height);
-    maskSource = artwork;
-  }
-  return maskContext.getImageData(x * mask.width, y * mask.height, 1, 1).data[3] > 32;
-}
-
-function pointerIsOverVisiblePet(point) {
-  if (!point) return false;
-  const artwork = visiblePetArtwork();
-  if (!artwork) return false;
-
+function hitsPet() {
+  if (!pointer) return false;
   const bounds = artwork.getBoundingClientRect();
-  if (point.x < bounds.left || point.x >= bounds.right
-    || point.y < bounds.top || point.y >= bounds.bottom) return false;
-  return currentMode !== 'sleeping' || hitsSleepingPose(artwork,
-    (point.x - bounds.left) / bounds.width, (point.y - bounds.top) / bounds.height);
-}
-
-function syncMousePassthrough() {
-  const shouldPassThrough = !dragging && !pointerIsOverVisiblePet(lastPointerClient);
-  if (shouldPassThrough === mousePassthrough) return;
-  mousePassthrough = shouldPassThrough;
-  window.petApi.setMousePassthrough(shouldPassThrough);
-}
-
-function syncMousePassthroughAfterLayout() {
-  requestAnimationFrame(syncMousePassthrough);
-}
-
-function cancelWakeTimer() {
-  clearTimeout(wakeTimer);
-  wakeTimer = null;
-}
-
-function stopWake() {
-  cancelWakeTimer();
-  if (wakeFrame !== null) wakeVideo.cancelVideoFrameCallback(wakeFrame);
-  wakeFrame = null;
-  wakeVideo.pause();
-  pet.classList.remove('waking');
-  syncMousePassthroughAfterLayout();
-}
-
-function trackWakeFrame() {
-  if (!pet.classList.contains('waking')) return;
-  maskSource = null;
-  syncMousePassthrough();
-  wakeFrame = wakeVideo.requestVideoFrameCallback(trackWakeFrame);
-}
-
-function canWake() {
-  return currentMode === 'sleeping' && !pendingMode && !dragging
-    && !reducedMotion.matches && !wakeVideo.error && !document.hidden;
-}
-
-function updateWakeHover() {
-  if (mousePassthrough) {
-    greetedOnHover = false;
-    cancelWakeTimer();
-    return;
+  const x = (pointer.x - bounds.left) / bounds.width;
+  const y = (pointer.y - bounds.top) / bounds.height;
+  if (!(x >= 0 && x < 1 && y >= 0 && y < 1)) return false;
+  if (!maskValid) {
+    context.clearRect(0, 0, mask.width, mask.height);
+    context.drawImage(artwork, 0, 0, mask.width, mask.height);
+    maskValid = true;
   }
-  if (!canWake() || greetedOnHover) return;
-  greetedOnHover = true;
-  if (!wakeVideo.paused) return;
-  wakeTimer = setTimeout(() => {
-    wakeTimer = null;
-    if (!canWake() || !pointerIsOverVisiblePet(lastPointerClient)) return;
-    wakeVideo.currentTime = 0;
-    wakeVideo.play().catch(stopWake);
-  }, WAKE_DELAY_MS);
+  return context.getImageData(x * mask.width, y * mask.height, 1, 1).data[3] > 32;
 }
 
-// Keep the still visible until the decoder has a frame to present.
-wakeVideo.addEventListener('playing', () => {
-  if (!canWake()) return stopWake();
-  if (pet.classList.contains('waking')) return;
-  pet.classList.add('waking');
-  trackWakeFrame();
+function syncMouse() {
+  const next = !drag && !hitsPet();
+  if (next === passthrough) return;
+  passthrough = next;
+  window.petApi.setMousePassthrough(next);
+}
+
+function trackVideoFrame() {
+  maskValid = false;
+  syncMouse();
+  frameCallback = smile.requestVideoFrameCallback(trackVideoFrame);
+}
+
+function show(next) {
+  if (artwork === next) return;
+  if (artwork === smile) {
+    smile.cancelVideoFrameCallback(frameCallback);
+    smile.pause();
+  }
+  artwork.hidden = true;
+  artwork = next;
+  artwork.hidden = false;
+  pet.dataset.mode = next === sleep ? 'sleeping' : 'smiling';
+  maskValid = false;
+  if (next === smile) trackVideoFrame();
+  else syncMouse();
+}
+
+function rest() {
+  clearTimeout(smileTimer);
+  smile.pause();
+  show(sleep);
+}
+
+function showStillSmile() {
+  show(stand);
+  clearTimeout(smileTimer);
+  smileTimer = setTimeout(rest, SMILE_DURATION_MS);
+}
+
+async function greet() {
+  if (artwork !== sleep || !smile.paused) return;
+  if (!smile.src || smile.error || reducedMotion.matches) return showStillSmile();
+
+  try {
+    smile.currentTime = 0;
+    await smile.play();
+    if (!smile.paused) show(smile);
+  } catch (error) {
+    if (error.name !== 'AbortError') showStillSmile();
+  }
+}
+
+smile.addEventListener('ended', rest);
+smile.addEventListener('error', () => {
+  if (artwork === smile) showStillSmile();
 });
-wakeVideo.addEventListener('ended', stopWake);
-wakeVideo.addEventListener('error', stopWake);
-reducedMotion.addEventListener('change', stopWake);
+reducedMotion.addEventListener('change', rest);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    greetedOnHover = false;
-    stopWake();
-  }
+  if (document.hidden) rest();
 });
-
-function setScale(scale) {
-  currentScale = Math.min(2.2, Math.max(0.3, scale));
-  root.style.setProperty('--scale', currentScale.toFixed(2));
-  syncMousePassthroughAfterLayout();
-}
-
-function showBubble(text) {
-  if (!text) return;
-  bubble.textContent = text;
-  bubble.classList.add('show');
-  clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(() => bubble.classList.remove('show'), 3600);
-}
-
-function setMode(state) {
-  if (!state || !['walking', 'sitting', 'sleeping'].includes(state.mode)) return;
-  showBubble(state.message);
-  if (state.mode === currentMode && pendingMode === null) return;
-
-  pendingMode = state.mode;
-  cancelWakeTimer();
-  clearTimeout(modeSwapTimer);
-  pet.classList.remove('state-changing');
-  pet.classList.add('switching-out');
-
-  modeSwapTimer = setTimeout(() => {
-    stopWake();
-    const previousMode = currentMode;
-    currentMode = pendingMode;
-    pendingMode = null;
-    pet.dataset.mode = currentMode;
-    pet.dataset.transition = `${previousMode}-to-${currentMode}`;
-    if (currentMode !== 'walking') pet.classList.remove('walking');
-    pet.classList.remove('switching-out');
-    restartTransition('state-changing', 580);
-    syncMousePassthroughAfterLayout();
-  }, 190);
-}
-
-function setWalking(state) {
-  if (!state || !state.isWalking || dragging || currentMode !== 'walking') {
-    pet.classList.remove('walking');
-    syncMousePassthroughAfterLayout();
-    return;
-  }
-
-  const nextGait = state.motionStyle === 'run' ? 'run' : 'walk';
-  const previousGait = pet.dataset.gait;
-  if (previousGait !== nextGait && pet.classList.contains('walking')) {
-    restartTransition('gait-changing', 400);
-  }
-  pet.dataset.gait = nextGait;
-  pet.classList.add('walking');
-  pet.dataset.direction = state.direction < 0 ? 'left' : 'right';
-  syncMousePassthroughAfterLayout();
-}
 
 window.addEventListener('mousemove', (event) => {
-  lastPointerClient = { x: event.clientX, y: event.clientY };
-  syncMousePassthrough();
-  updateWakeHover();
+  pointer = { x: event.clientX, y: event.clientY };
+  syncMouse();
 });
 
 document.documentElement.addEventListener('mouseleave', () => {
-  lastPointerClient = null;
-  syncMousePassthrough();
-  updateWakeHover();
+  pointer = null;
+  syncMouse();
 });
 
 pet.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
-  cancelWakeTimer();
-  dragging = true;
   moved = false;
-  pointerId = event.pointerId;
-  lastPoint = { x: event.screenX, y: event.screenY };
-  pet.classList.remove('walking');
-  syncMousePassthrough();
-  window.petApi.setDragging(true);
-  pet.setPointerCapture(pointerId);
+  drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
+  pet.setPointerCapture(event.pointerId);
+  syncMouse();
 });
 
 pet.addEventListener('pointermove', (event) => {
-  if (!dragging || event.pointerId !== pointerId) return;
-
-  const dx = event.screenX - lastPoint.x;
-  const dy = event.screenY - lastPoint.y;
-  if (Math.abs(dx) + Math.abs(dy) > 1) {
-    window.petApi.moveBy(dx, dy);
-    moved = true;
-    lastPoint = { x: event.screenX, y: event.screenY };
-  }
+  if (drag?.id !== event.pointerId) return;
+  const dx = event.screenX - drag.x;
+  const dy = event.screenY - drag.y;
+  if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+  moved = true;
+  window.petApi.moveBy(dx, dy);
+  drag.x = event.screenX;
+  drag.y = event.screenY;
 });
 
-function stopDrag(event) {
-  if (!dragging || event.pointerId !== pointerId) return;
-  dragging = false;
-  try {
-    pet.releasePointerCapture(pointerId);
-  } catch {
-    // Pointer capture may already be gone if the window lost focus.
-  }
-  pointerId = null;
-  window.petApi.setDragging(false);
-  lastPointerClient = { x: event.clientX, y: event.clientY };
-  syncMousePassthrough();
+pet.addEventListener('lostpointercapture', (event) => {
+  if (drag?.id !== event.pointerId) return;
+  drag = null;
+  syncMouse();
+});
+
+pet.addEventListener('click', (event) => {
+  if (!moved || event.detail === 0) greet();
+});
+
+function setScale(scale) {
+  currentScale = scale;
+  document.documentElement.style.setProperty('--scale', scale.toFixed(2));
+  requestAnimationFrame(syncMouse);
 }
-
-pet.addEventListener('pointerup', stopDrag);
-pet.addEventListener('pointercancel', stopDrag);
-pet.addEventListener('click', () => {
-  if (!moved) window.petApi.sitForAttention();
-});
 
 window.addEventListener('wheel', (event) => {
   event.preventDefault();
-  const step = event.deltaY < 0 ? 0.08 : -0.08;
-  window.petApi.setScale(currentScale + step);
+  window.petApi.setScale(currentScale + (event.deltaY < 0 ? 0.08 : -0.08));
 }, { passive: false });
 
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  cancelWakeTimer();
   window.petApi.showMenu();
 });
 
 window.petApi.onScale(setScale);
-window.petApi.onWalking(setWalking);
-window.petApi.onMode(setMode);
-
-window.petApi.getState().then((state) => {
-  setScale(state.scale);
-  setMode({ mode: state.mode });
-  pet.dataset.gait = state.motionStyle === 'run' ? 'run' : 'walk';
-  syncMousePassthroughAfterLayout();
+window.petApi.getState().then(({ scale, hasSmileVideo }) => {
+  setScale(scale);
+  if (hasSmileVideo) smile.src = '../assets/states/smile.webm';
 });
-
-syncMousePassthrough();
+syncMouse();

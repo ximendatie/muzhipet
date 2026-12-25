@@ -1,315 +1,60 @@
 :root {
-  --scale: 1;
-  --pet-width: calc(420px * var(--scale));
-  --pet-height: calc(410px * var(--scale));
-  --walk-height: calc(278px * var(--scale));
-  --bubble-y: 8px;
+  --scale: 0.5;
 }
 
-* {
-  box-sizing: border-box;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-html,
 body {
-  width: 100%;
-  height: 100%;
   margin: 0;
+  height: 100vh;
   overflow: hidden;
   background: transparent;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
-}
-
-#stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0 26px 24px;
+  user-select: none;
 }
 
-.pet {
+#pet {
   position: relative;
-  display: block;
-  width: var(--pet-width);
-  height: var(--pet-height);
   flex: none;
+  width: calc(420px * var(--scale));
+  height: calc(410px * var(--scale));
+  margin-bottom: 24px;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: grab;
-  transform-origin: 50% 100%;
-  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.25));
   -webkit-app-region: no-drag;
 }
 
-.pet:active {
+#pet:active {
   cursor: grabbing;
 }
 
-.pet-sprite,
-.pet-walk-stand,
-.pet-run-sprite,
-.pet-run-stand,
-.pet-state {
+#pet > * {
   position: absolute;
-  bottom: 0;
-  display: block;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 420ms cubic-bezier(0.22, 0.72, 0.24, 1),
-    transform 520ms cubic-bezier(0.22, 0.72, 0.24, 1);
-}
-
-.pet-sprite,
-.pet-walk-stand,
-.pet-run-sprite,
-.pet-run-stand {
   left: 0;
-  width: 100%;
-  height: var(--walk-height);
-  object-fit: contain;
-  transform-origin: 50% 100%;
-  transform: translateY(calc(7px * var(--scale))) scale(0.97) scaleX(var(--facing, 1));
-  transition:
-    opacity 180ms ease,
-    transform 420ms cubic-bezier(0.22, 0.72, 0.24, 1);
-  will-change: opacity, transform;
-}
-
-.pet-state {
-  left: 0;
-  width: 100%;
-  height: 100%;
-  transform: translateY(calc(9px * var(--scale))) scale(0.965, 0.95);
-  transform-origin: 50% 100%;
-  transition:
-    opacity 360ms cubic-bezier(0.22, 0.72, 0.24, 1),
-    transform 520ms cubic-bezier(0.22, 0.72, 0.24, 1);
-  will-change: opacity, transform;
-}
-
-.pet-sitting {
-  position: absolute;
   bottom: 0;
-  left: 50%;
-  width: auto;
-  height: 100%;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.pet-sleeping,
-.pet-wake {
-  position: absolute;
-  bottom: 0;
-  left: 0;
   width: 100%;
   height: auto;
-  transform-origin: 50% 80%;
   pointer-events: none;
+  transform-origin: bottom center;
 }
 
-.pet-wake,
-.pet.waking .pet-sleeping {
-  visibility: hidden;
+/* build-smile.py places the 1080px sleeping pose in a 1360px canvas
+   with 36px below the paws. Keep the same baseline as the still. */
+#smile {
+  width: calc(100% * 1360 / 1080);
+  left: calc(-100% * 140 / 1080);
+  bottom: calc(-14px * var(--scale));
 }
 
-.pet-wake {
-  /* The 1200px video retains ear room around the 1132px sleeping pose. */
-  left: -3%;
-  width: 106%;
-  bottom: calc(-1px * var(--scale));
-}
-
-.pet.waking .pet-wake {
-  visibility: visible;
-}
-
-.pet[data-mode="walking"][data-gait="walk"] .pet-walk-stand,
-.pet[data-mode="walking"][data-gait="run"] .pet-run-stand,
-.pet[data-mode="sitting"] .pet-sitting-state,
-.pet[data-mode="sleeping"] .pet-sleeping-state {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-.pet.walking[data-gait="walk"] .pet-sprite {
-  opacity: 1;
-  transform: translateY(0) scale(1) scaleX(var(--facing, 1));
-}
-
-.pet.walking[data-gait="walk"] .pet-walk-stand,
-.pet.walking[data-gait="run"] .pet-run-stand {
-  opacity: 0;
-}
-
-.pet.walking[data-gait="run"] .pet-run-sprite {
-  opacity: 1;
-  transform: translateY(0) scale(1) scaleX(var(--facing, 1));
-}
-
-.pet[data-mode="walking"][data-gait="walk"] .pet-walk-stand,
-.pet[data-mode="walking"][data-gait="run"] .pet-run-stand {
-  transform: translateY(0) scale(1) scaleX(var(--facing, 1));
-}
-
-.pet.state-changing {
-  animation: state-settle 560ms cubic-bezier(0.22, 0.72, 0.24, 1);
-}
-
-.pet.switching-out {
-  animation: state-exit 190ms ease-in both;
-}
-
-.pet.switching-out > .pet-sprite,
-.pet.switching-out > .pet-walk-stand,
-.pet.switching-out > .pet-run-sprite,
-.pet.switching-out > .pet-run-stand,
-.pet.switching-out > .pet-state {
-  opacity: 0 !important;
-  transition-duration: 180ms;
-  transition-timing-function: ease-in;
-}
-
-.pet.gait-changing {
-  animation: gait-settle 380ms cubic-bezier(0.22, 0.72, 0.24, 1);
-}
-
-.pet[data-mode="sleeping"]:not(.waking) .pet-sleeping {
-  animation: sleep-breathe 3.2s ease-in-out infinite;
-}
-
-.pet[data-mode="sitting"] .pet-sitting {
-  animation: happy-idle-grounding 2.4s linear infinite;
-}
-
-.pet[data-direction="left"] .pet-sprite,
-.pet[data-direction="left"] .pet-walk-stand,
-.pet[data-direction="left"] .pet-run-sprite,
-.pet[data-direction="left"] .pet-run-stand {
-  --facing: -1;
-}
-
-.bubble {
-  position: absolute;
-  z-index: 2;
-  top: var(--bubble-y);
-  left: 50%;
-  max-width: min(86%, 290px);
-  padding: 10px 14px;
-  border: 2px solid rgba(37, 43, 55, 0.95);
-  border-radius: 18px;
-  background: rgb(255, 255, 255);
-  color: rgb(35, 38, 47);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.35;
-  text-align: center;
-  opacity: 0;
-  transform: translate(-50%, -8px) scale(0.96);
-  pointer-events: none;
-  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.2, 0.9, 0.2, 1.2);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-}
-
-.bubble::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -10px;
-  width: 16px;
-  height: 16px;
-  border-right: 2px solid rgba(37, 43, 55, 0.95);
-  border-bottom: 2px solid rgba(37, 43, 55, 0.95);
-  background: rgb(255, 255, 255);
-  transform: translateX(-50%) rotate(45deg);
-}
-
-.bubble.show {
-  opacity: 1;
-  transform: translate(-50%, 0) scale(1);
-}
-
-@keyframes state-settle {
-  0% {
-    transform: translateY(calc(6px * var(--scale))) scale(0.985, 0.96);
-  }
-  68% {
-    transform: translateY(calc(-2px * var(--scale))) scale(1.006, 1.01);
-  }
-  100% {
-    transform: translateY(0) scale(1);
+@media (prefers-reduced-motion: no-preference) {
+  #sleep {
+    animation: breathe 3.2s ease-in-out infinite;
   }
 }
 
-@keyframes state-exit {
-  from {
-    transform: translateY(0) scale(1);
-  }
-  to {
-    transform: translateY(calc(5px * var(--scale))) scale(0.988, 0.965);
-  }
-}
-
-@keyframes gait-settle {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(calc(2px * var(--scale))) scale(0.992, 0.975);
-  }
-}
-
-@keyframes sleep-breathe {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: scaleY(1.012);
-  }
-}
-
-@keyframes happy-idle-grounding {
-  0%,
-  100% {
-    transform: translateX(-50%) translateY(0) rotate(0) scale(1);
-  }
-  25% {
-    transform: translateX(-50%) translateY(calc(-1px * var(--scale))) rotate(0) scale(1.004, 1.012);
-  }
-  50% {
-    transform: translateX(-50%) translateY(0) rotate(0) scale(1.002, 1.004);
-  }
-  75% {
-    transform: translateX(-50%) translateY(0) rotate(0.35deg) scale(1.002, 1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pet.state-changing,
-  .pet.switching-out,
-  .pet.gait-changing,
-  .pet[data-mode="sitting"] .pet-sitting,
-  .pet[data-mode="sleeping"]:not(.waking) .pet-sleeping,
-  .pet.walking[data-gait="run"] .pet-run-sprite {
-    animation: none;
-  }
-
-  .pet.walking[data-gait="walk"] .pet-sprite,
-  .pet.walking[data-gait="run"] .pet-run-sprite {
-    opacity: 0;
-  }
-
-  .pet.walking[data-gait="walk"] .pet-walk-stand,
-  .pet.walking[data-gait="run"] .pet-run-stand {
-    opacity: 1;
-  }
+@keyframes breathe {
+  50% { transform: scaleY(1.012); }
 }
