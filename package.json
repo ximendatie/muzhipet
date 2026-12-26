@@ -1,12 +1,12 @@
 {
   "name": "muzhipet",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "牧之的 macOS 桌面宠物。",
   "author": "Muzhi Pet",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "electron scripts/test-smile.js",
+    "test": "node scripts/test-window.js && electron scripts/test-smile.js",
     "dist": "electron-builder --mac"
   },
   "devDependencies": {

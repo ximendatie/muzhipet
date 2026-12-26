@@ -6,6 +6,8 @@ let win;
 let scale = 0.5;
 let alwaysOnTop = true;
 let settingsPath;
+let savedPosition;
+let savePositionTimer;
 
 const BASE_WIDTH = 420;
 const BASE_HEIGHT = 410;
@@ -24,6 +26,9 @@ function loadSettings() {
     const stored = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     if (Number.isFinite(stored.scale)) scale = clamp(stored.scale, 0.3, 2.2);
     if (typeof stored.alwaysOnTop === 'boolean') alwaysOnTop = stored.alwaysOnTop;
+    if (Number.isFinite(stored.position?.x) && Number.isFinite(stored.position?.y)) {
+      savedPosition = { x: Math.round(stored.position.x), y: Math.round(stored.position.y) };
+    }
   } catch (error) {
     if (error.code !== 'ENOENT') debugLog('settings-load-failed', error.message);
   }
@@ -38,6 +43,7 @@ function saveSettings() {
     fs.writeFileSync(temporaryPath, JSON.stringify({
       scale,
       alwaysOnTop,
+      position: savedPosition,
     }, null, 2));
     fs.renameSync(temporaryPath, settingsPath);
   } catch (error) {
@@ -59,11 +65,28 @@ function clamp(value, min, max) {
 function keepOnScreen(bounds) {
   const display = screen.getDisplayMatching(bounds).workArea;
   return {
-    x: clamp(bounds.x, display.x, display.x + display.width - bounds.width),
-    y: clamp(bounds.y, display.y, display.y + display.height - bounds.height),
+    x: bounds.width > display.width ? display.x + Math.round((display.width - bounds.width) / 2)
+      : clamp(bounds.x, display.x, display.x + display.width - bounds.width),
+    y: bounds.height > display.height ? display.y + display.height - bounds.height
+      : clamp(bounds.y, display.y, display.y + display.height - bounds.height),
     width: bounds.width,
     height: bounds.height,
   };
+}
+
+function rememberPosition() {
+  if (!win || win.isDestroyed()) return;
+  const { x, y } = win.getBounds();
+  savedPosition = { x, y };
+  clearTimeout(savePositionTimer);
+  savePositionTimer = setTimeout(saveSettings, 300);
+}
+
+function restoreOnScreen() {
+  if (!win || win.isDestroyed()) return;
+  const bounds = keepOnScreen(win.getBounds());
+  win.setBounds(bounds);
+  rememberPosition();
 }
 
 function applyScale(nextScale) {
@@ -83,6 +106,7 @@ function applyScale(nextScale) {
   });
 
   win.setBounds(nextBounds, true);
+  rememberPosition();
   win.webContents.send('pet:scale', scale);
   saveSettings();
   rebuildDockMenu();
@@ -162,10 +186,14 @@ function createWindow() {
   const size = windowSizeFor();
   const workArea = screen.getPrimaryDisplay().workArea;
 
-  win = new BrowserWindow({
+  const initialBounds = keepOnScreen({
     ...size,
-    x: workArea.x + workArea.width - size.width - 80,
-    y: workArea.y + workArea.height - size.height - 80,
+    x: savedPosition?.x ?? workArea.x + workArea.width - size.width - 80,
+    y: savedPosition?.y ?? workArea.y + workArea.height - size.height - 80,
+  });
+
+  win = new BrowserWindow({
+    ...initialBounds,
     frame: false,
     transparent: true,
     resizable: false,
@@ -187,7 +215,10 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('show', rebuildDockMenu);
   win.on('hide', rebuildDockMenu);
+  win.on('move', rememberPosition);
   win.on('closed', () => {
+    clearTimeout(savePositionTimer);
+    saveSettings();
     win = null;
     rebuildDockMenu();
   });
@@ -197,6 +228,8 @@ app.whenReady().then(() => {
   loadSettings();
   if (process.platform === 'darwin' && app.dock) app.dock.show();
   createWindow();
+  screen.on('display-removed', restoreOnScreen);
+  screen.on('display-metrics-changed', restoreOnScreen);
   rebuildDockMenu();
 });
 
