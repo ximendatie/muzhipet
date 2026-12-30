@@ -7,11 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 
-const archive = path.resolve(__dirname, '../dist/mac-universal/牧之桌宠.app/Contents/Resources/app.asar');
+const archive = path.resolve(process.argv[2] || path.join(__dirname, '../dist'),
+  'mac-universal/牧之桌宠.app/Contents/Resources/app.asar');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'muzhipet-smoke-'));
 const settings = path.join(profile, 'settings.json');
 app.setPath('userData', profile);
-fs.writeFileSync(settings, JSON.stringify({ clickThrough: true, scale: 0.5 }));
+fs.writeFileSync(settings, JSON.stringify({ clickThrough: true, scale: 0.5, response: 'look' }));
 app.on('quit', () => fs.rmSync(profile, { recursive: true, force: true }));
 setTimeout(() => app.exit(1), 25000);
 require(path.join(archive, 'src/main.js'));
@@ -39,8 +40,12 @@ app.whenReady().then(async () => {
     entry.click(entry, win, {});
   };
   const faded = () => Math.abs(win.getOpacity() - 0.18) < 0.01;
-  await until(() => web.executeJavaScript("document.querySelector('#smile').readyState >= 2"),
-    'Packaged video did not load');
+  web.debugger.attach();
+  await web.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  });
+  const visible = id => web.executeJavaScript(`!document.querySelector('#${id}').hidden`);
+  await until(() => visible('breathe'), 'Packaged sleep video did not load');
   assert.equal(item('鼠标穿透').checked, true);
   await web.executeJavaScript("window.dispatchEvent(new MouseEvent('mousemove', {clientX:157, clientY:255}))");
   await until(faded, 'Hover did not fade the pet');
@@ -48,6 +53,19 @@ app.whenReady().then(async () => {
   await until(() => win.getOpacity() === 1, 'Leaving the pet did not restore opacity');
   click('鼠标穿透');
   assert.equal(item('鼠标穿透').checked, false);
+  assert(item('趴着抬头', item('点击回应').submenu).checked);
+  await web.executeJavaScript("document.querySelector('#pet').click()");
+  await until(() => visible('look'), 'Saved response was not restored');
+  win.hide();
+  await until(() => web.executeJavaScript("[...document.querySelectorAll('video')].every(v => v.paused)"),
+    'Hidden window kept playing');
+  win.showInactive();
+  await until(() => visible('breathe'), 'Showing the window did not resume sleep');
+  click('睡眠微动作');
+  await until(() => visible('sleep'), 'Disabling sleep motion did not show the still');
+  click('起身笑', item('点击回应').submenu);
+  await web.executeJavaScript("document.querySelector('#pet').click()");
+  await until(() => visible('smile'), 'Dock action did not select the smile video');
 
   const before = win.getBounds();
   await web.executeJavaScript("window.dispatchEvent(new WheelEvent('wheel', {deltaY:-100}))");
@@ -70,6 +88,8 @@ app.whenReady().then(async () => {
   const saved = JSON.parse(fs.readFileSync(settings));
   assert.equal(saved.scale, 0.58);
   assert.equal(saved.clickThrough, false);
+  assert.equal(saved.response, 'smile');
+  assert.equal(saved.breathe, false);
   assert.equal(saved.position.x, area.x);
   console.log('Packaged assets, Dock actions, fade, zoom, positioning, timeout and settings passed.');
   app.exit(0);

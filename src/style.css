@@ -50,12 +50,9 @@ body {
   transform-origin: 50% calc(100% - 14px * var(--scale));
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  #pet[data-mode="sleeping"] > :is(#sleep, #smile) {
-    animation: breathe 3.2s ease-in-out 180ms infinite;
-  }
-}
-
-@keyframes breathe {
-  50% { transform: scaleY(1.012); }
+/* build-rest.js uses the same 1134px pose and 5px foot margin for both clips. */
+#look, #breathe {
+  width: calc(100% * 1194 / 1134);
+  left: calc(-100% * 30 / 1134);
+  bottom: calc(-5px * 420 / 1134 * var(--scale));
 }

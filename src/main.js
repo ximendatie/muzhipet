@@ -6,6 +6,8 @@ let win;
 let scale = 0.5;
 let alwaysOnTop = true;
 let clickThrough = false;
+const responses = { alternate: '轮流回应', smile: '起身笑一笑', look: '趴着抬头' };
+const motion = { response: 'alternate', breathe: true };
 let passBackground = true;
 let stepAsideTimer;
 let settingsPath;
@@ -30,6 +32,10 @@ function loadSettings() {
     if (Number.isFinite(stored.scale)) scale = clamp(stored.scale, 0.3, 2.2);
     if (typeof stored.alwaysOnTop === 'boolean') alwaysOnTop = stored.alwaysOnTop;
     if (typeof stored.clickThrough === 'boolean') clickThrough = stored.clickThrough;
+    if (typeof stored.response === 'string' && Object.hasOwn(responses, stored.response)) {
+      motion.response = stored.response;
+    }
+    if (typeof stored.breathe === 'boolean') motion.breathe = stored.breathe;
     if (Number.isFinite(stored.position?.x) && Number.isFinite(stored.position?.y)) {
       savedPosition = { x: Math.round(stored.position.x), y: Math.round(stored.position.y) };
     }
@@ -48,6 +54,7 @@ function saveSettings() {
       scale,
       alwaysOnTop,
       clickThrough,
+      ...motion,
       position: savedPosition,
     }, null, 2));
     fs.renameSync(temporaryPath, settingsPath);
@@ -191,8 +198,29 @@ function showPetWindow() {
   win.focus();
 }
 
+function updateMotion(changes) {
+  Object.assign(motion, changes);
+  if (win && !win.isDestroyed()) win.webContents.send('pet:motion', motion);
+  saveSettings();
+  rebuildDockMenu();
+}
+
 function petMenu() {
   return [
+    {
+      label: '点击回应',
+      submenu: Object.entries(responses).map(([response, label]) => ({
+        label, type: 'radio', checked: motion.response === response,
+        click: () => updateMotion({ response }),
+      })),
+    },
+    {
+      label: '睡眠微动作',
+      type: 'checkbox',
+      checked: motion.breathe,
+      click: item => updateMotion({ breathe: item.checked }),
+    },
+    { type: 'separator' },
     { label: '宠物大小', submenu: sizeMenuTemplate() },
     { label: '摆放位置', submenu: positionMenuTemplate() },
     {
@@ -322,7 +350,7 @@ app.on('window-all-closed', () => {
 
 ipcMain.handle('pet:get-state', () => ({
   scale,
-  hasSmileVideo: fs.existsSync(path.join(__dirname, '../assets/states/smile.webm')),
+  motion,
 }));
 
 ipcMain.on('pet:drag', (event, point, offset) => {

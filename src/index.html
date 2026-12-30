@@ -7,10 +7,12 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <button id="pet" data-mode="sleeping" aria-label="叫牧之起来笑一笑">
+    <button id="pet" data-mode="sleeping" aria-label="叫一声牧之">
       <img id="sleep" src="../assets/states/sleep.png" alt="" draggable="false" />
       <img id="stand" src="../assets/states/stand-smile.png" alt="" draggable="false" hidden />
-      <video id="smile" muted playsinline preload="auto" hidden></video>
+      <video id="breathe" src="../assets/states/breathe.webm" muted playsinline loop preload="none" hidden></video>
+      <video id="look" src="../assets/states/look.webm" muted playsinline preload="none" hidden></video>
+      <video id="smile" src="../assets/states/smile.webm" muted playsinline preload="none" hidden></video>
     </button>
     <script src="./renderer.js"></script>
   </body>

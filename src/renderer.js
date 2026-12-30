@@ -2,11 +2,16 @@ const pet = document.querySelector('#pet');
 const sleep = document.querySelector('#sleep');
 const stand = document.querySelector('#stand');
 const smile = document.querySelector('#smile');
+const look = document.querySelector('#look');
+const breathe = document.querySelector('#breathe');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const SMILE_DURATION_MS = 6500;
 
 let artwork = sleep;
-let smileTimer;
+let motion;
+let nextResponse = smile;
+let playing = null;
+let stillTimer;
 let frameCallback;
 let drag = null;
 let moved = false;
@@ -22,6 +27,7 @@ let maskValid = false;
 
 function hitsPet() {
   if (!pointer) return false;
+  if (artwork instanceof HTMLVideoElement && artwork.readyState < 2) return false;
   const bounds = artwork.getBoundingClientRect();
   const x = (pointer.x - bounds.left) / bounds.width;
   const y = (pointer.y - bounds.top) / bounds.height;
@@ -35,21 +41,23 @@ function hitsPet() {
 }
 
 function syncMouse() {
+  // Only track moving contours while there's a pointer in the pet window.
+  if (pointer && !drag && artwork instanceof HTMLVideoElement && !artwork.paused && frameCallback == null) {
+    frameCallback = artwork.requestVideoFrameCallback(() => {
+      frameCallback = null;
+      maskValid = false;
+      syncMouse();
+    });
+  }
   const next = !drag && !hitsPet();
   if (next === passthrough) return;
   passthrough = next;
   window.petApi.setMousePassthrough(next);
 }
 
-function trackVideoFrame() {
-  maskValid = false;
-  syncMouse();
-  frameCallback = smile.requestVideoFrameCallback(trackVideoFrame);
-}
-
 function show(next, mode) {
   if (frameCallback != null) {
-    smile.cancelVideoFrameCallback(frameCallback);
+    artwork.cancelVideoFrameCallback(frameCallback);
     frameCallback = null;
   }
   if (artwork !== next) {
@@ -59,58 +67,81 @@ function show(next, mode) {
   }
   pet.dataset.mode = mode;
   maskValid = false;
-  if (next === smile && mode === 'smiling') trackVideoFrame();
-  else syncMouse();
+  syncMouse();
+}
+
+function stopPlayback() {
+  clearTimeout(stillTimer);
+  playing?.pause();
+  playing = null;
 }
 
 function rest() {
-  clearTimeout(smileTimer);
-  smile.pause();
-  // The clip starts and ends on sleep.png. Keep the decoded frame on
-  // screen so the browser never has to resample a different layer at rest.
-  const ready = !smile.error && smile.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
-  if (ready && !smile.ended && smile.currentTime > 0) smile.currentTime = 0;
-  show(ready && !reducedMotion.matches ? smile : sleep, 'sleeping');
+  stopPlayback();
+  show(sleep, 'sleeping');
+  if (document.hidden || reducedMotion.matches || !motion?.breathe || breathe.error) return;
+  playClip(breathe);
 }
 
 function showStillSmile() {
+  stopPlayback();
   show(stand, 'smiling');
-  clearTimeout(smileTimer);
-  smileTimer = setTimeout(rest, SMILE_DURATION_MS);
+  stillTimer = setTimeout(rest, SMILE_DURATION_MS);
 }
 
-async function greet() {
-  if (pet.dataset.mode !== 'sleeping' || !smile.paused) return;
-  if (!smile.src || smile.error || reducedMotion.matches) return showStillSmile();
-
-  try {
-    smile.currentTime = 0;
-    await smile.play();
-    if (smile.paused) return;
-    // A click can land mid-breath. Release that small stretch over the
-    // opening frames instead of snapping back to the unscaled pose.
-    const breath = getComputedStyle(smile).transform;
-    show(smile, 'smiling');
-    if (breath !== 'none') {
-      smile.animate([{ transform: breath }, { transform: 'none' }], 180);
-    }
-  } catch (error) {
-    if (error.name !== 'AbortError') showStillSmile();
+function playbackFailed(video) {
+  if (playing !== video) return;
+  if (video === breathe) {
+    stopPlayback();
+    show(sleep, 'sleeping');
+  } else {
+    nextResponse = video === smile ? look : smile;
+    showStillSmile();
   }
 }
 
-smile.addEventListener('loadeddata', () => {
-  if (smile.paused && pet.dataset.mode === 'sleeping') rest();
-});
-smile.addEventListener('ended', rest);
-smile.addEventListener('error', () => {
-  if (pet.dataset.mode === 'sleeping') rest();
-  else showStillSmile();
-});
+async function playClip(video) {
+  // Leave the current artwork in place until the decoder has a frame.
+  playing = video;
+  try {
+    video.currentTime = 0;
+    await video.play();
+    if (playing !== video || video.paused) return;
+    if (video === breathe) {
+      show(video, 'sleeping');
+    } else {
+      nextResponse = video === smile ? look : smile;
+      show(video, video === smile ? 'smiling' : 'looking');
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') playbackFailed(video);
+  }
+}
+
+function greet() {
+  if (document.hidden || pet.dataset.mode !== 'sleeping') return;
+  const selected = motion?.response === 'look' ? look : motion?.response === 'smile' ? smile : nextResponse;
+  stopPlayback();
+  if (reducedMotion.matches || selected.error) return showStillSmile();
+  // Lock out repeated clicks while the requested clip is still loading.
+  pet.dataset.mode = 'loading';
+  playClip(selected);
+}
+
+function setMotion(settings) {
+  const changed = motion?.breathe !== settings.breathe;
+  motion = settings;
+  if (changed && pet.dataset.mode === 'sleeping') rest();
+}
+
+for (const video of [breathe, look, smile]) {
+  video.addEventListener('error', () => playbackFailed(video));
+  video.addEventListener('ended', () => {
+    if (playing === video) rest();
+  });
+}
 reducedMotion.addEventListener('change', rest);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) rest();
-});
+document.addEventListener('visibilitychange', rest);
 
 window.addEventListener('mousemove', (event) => {
   pointer = { x: event.clientX, y: event.clientY };
@@ -119,6 +150,7 @@ window.addEventListener('mousemove', (event) => {
 
 document.documentElement.addEventListener('mouseleave', () => {
   pointer = null;
+  maskValid = false;
   syncMouse();
 });
 
@@ -179,8 +211,9 @@ window.addEventListener('contextmenu', (event) => {
 });
 
 window.petApi.onScale(setScale);
-window.petApi.getState().then(({ scale, hasSmileVideo }) => {
+window.petApi.onMotion(setMotion);
+window.petApi.getState().then(({ scale, motion }) => {
   setScale(scale);
-  if (hasSmileVideo) smile.src = '../assets/states/smile.webm';
+  setMotion(motion);
 });
 syncMouse();

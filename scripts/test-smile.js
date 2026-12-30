@@ -7,6 +7,8 @@ async function testSmile(reduced) {
   const sleep = document.querySelector('#sleep');
   const stand = document.querySelector('#stand');
   const video = document.querySelector('#smile');
+  const look = document.querySelector('#look');
+  const idle = document.querySelector('#breathe');
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function until(test, message, timeout = 2000) {
     const deadline = performance.now() + timeout;
@@ -17,8 +19,9 @@ async function testSmile(reduced) {
   }
 
   await Promise.all([sleep.decode(), stand.decode()]);
-  const pose = reduced ? sleep : video;
-  await until(() => !pose.hidden && (reduced || video.readyState >= 2), 'Sleep pose not ready');
+  const pose = reduced ? sleep : idle;
+  await until(() => !pose.hidden && (reduced || idle.readyState >= 2), 'Sleep pose not ready');
+  if (reduced ? !idle.paused : !idle.loop || idle.paused || !idle.muted) throw new Error('Invalid idle playback');
   const { x, y, width, height } = pose.getBoundingClientRect();
   pet.dispatchEvent(new MouseEvent('mousemove', {
     bubbles: true, clientX: x + width / 2, clientY: y + height * 0.8,
@@ -40,26 +43,62 @@ async function testSmile(reduced) {
     if (source === sleep) {
       const h = Math.round(540 * sleep.naturalHeight / sleep.naturalWidth);
       ctx.drawImage(sleep, 70, 522 - h, 540, h);
+    } else if (source === idle || source === look) {
+      const unit = 540 / 1134;
+      ctx.drawImage(source, 70 - 30 * unit, 522 - (source.videoHeight - 5) * unit,
+        source.videoWidth * unit, source.videoHeight * unit);
     } else {
       ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     }
     return ctx.getImageData(50, 300, 580, 240).data;
   }
   const reference = snapshot(sleep);
-  function checkPose(label) {
-    const pixels = snapshot(pose);
+  function checkPose(label, source = pose) {
+    const pixels = snapshot(source);
     let error = 0;
     for (let i = 0; i < pixels.length; i++) error += Math.abs(pixels[i] - reference[i]);
     const mean = error / (pixels.length * 0.75);
     if (mean > 4) throw new Error(`${label} differs from sleep.png (mean error ${mean})`);
   }
+  if (!reduced) {
+    const sample = async (seconds) => {
+      idle.currentTime = seconds;
+      await until(() => !idle.seeking, 'Could not sample the idle clip');
+      ctx.clearRect(0, 0, 680, 540);
+      ctx.drawImage(idle, 0, 0, 597, 215);
+      return ctx.getImageData(0, 0, 597, 215).data;
+    };
+    const start = await sample(0);
+    const breath = await sample(16 / 12);
+    const ear = await sample(94 / 12);
+    function changed(frame, x, y, w, h) {
+      let count = 0;
+      for (let row = y; row < y + h; row++) {
+        for (let col = x; col < x + w; col++) {
+          const i = (row * 597 + col) * 4;
+          if (Math.abs(start[i + 3] - frame[i + 3]) > 100) count++;
+        }
+      }
+      return count;
+    }
+    if (changed(breath, 230, 5, 200, 60) < 300 || changed(ear, 70, 0, 115, 90) < 150) {
+      throw new Error('Missing local chest or ear movement');
+    }
+    if (changed(breath, 0, 170, 597, 45) > 20 || changed(ear, 0, 170, 597, 45) > 20) {
+      throw new Error('Paws or tail moved during sleep');
+    }
+    idle.currentTime = 0;
+    await until(() => !idle.seeking, 'Could not seek the idle clip');
+  }
   checkPose('Opening frame');
+  pet.click();
   pet.click();
   await until(() => pet.dataset.mode === 'smiling', 'Click did not trigger a smile');
   if (reduced) {
     if (stand.hidden || !video.paused) throw new Error('Expected a standing still');
   } else {
     await until(() => video.currentTime > 0.2, 'Smile clip failed to start');
+    if (!idle.paused || !look.paused) throw new Error('Multiple videos playing');
     if (video.hidden || !video.muted || video.loop || !stand.hidden) throw new Error('Invalid clip state');
     pet.click();
     if (video.currentTime < 0.2) throw new Error('Repeated click restarted playback');
@@ -74,10 +113,41 @@ async function testSmile(reduced) {
   }
   await until(() => pet.dataset.mode === 'sleeping' && !pose.hidden && stand.hidden && video.paused,
     'Smile did not return to sleep', reduced ? 8000 : video.duration * 1000 + 500);
-  if (!reduced && !video.ended) throw new Error('Expected the final video frame to remain visible');
+  if (!reduced) {
+    if (!video.ended) throw new Error('Smile did not finish');
+    checkPose('Smile endpoint', video);
+  }
   checkPose('Restored pose');
   pet.click();
-  await until(() => pet.dataset.mode === 'smiling', 'Second greeting failed');
+  if (reduced) {
+    await until(() => !stand.hidden && idle.paused && look.paused && video.paused, 'Reduced greeting failed');
+    return;
+  }
+  await until(() => pet.dataset.mode === 'looking' && look.currentTime > 0.2, 'Second greeting failed');
+  if (!video.paused || !idle.paused || look.hidden || !look.muted || look.loop) throw new Error('Invalid look state');
+  pet.click();
+  await until(() => look.currentTime > 2, 'Head did not lift', 3500);
+  ctx.clearRect(0, 0, 680, 540);
+  ctx.drawImage(look, 0, 0, 597, 283);
+  const head = ctx.getImageData(0, 0, 300, 72).data;
+  if (head.filter((v, i) => i % 4 === 3 && v > 200).length < 1500) throw new Error('Head did not lift');
+  await until(() => look.ended && !idle.hidden && !idle.paused, 'Look did not return to sleep', 4000);
+  checkPose('Look endpoint', look);
+  pet.click();
+  await until(() => !video.paused && !video.hidden, 'Alternation did not return to smile');
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => !idle.hidden && !idle.paused, 'Interrupted smile did not return to sleep');
+  look.src = './missing-look.webm';
+  pet.click();
+  await until(() => look.error && !stand.hidden, 'Broken response did not fall back to a still');
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => !idle.hidden && !idle.paused, 'Interrupted fallback did not return to sleep');
+  video.src = './missing-smile.webm';
+  pet.click();
+  await until(() => video.error && !stand.hidden, 'Missing smile did not fall back to a still');
+  idle.src = './missing-idle.webm';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => idle.error && !sleep.hidden && idle.paused, 'Broken sleep clip did not fall back to a still');
 }
 
 app.dock?.hide();
@@ -85,7 +155,7 @@ setTimeout(() => app.exit(1), 40000);
 app.whenReady().then(async () => {
   const zooms = [];
   ipcMain.on('pet:zoom', (_event, direction) => zooms.push(direction));
-  ipcMain.handle('pet:get-state', () => ({ scale: 0.3, hasSmileVideo: true }));
+  ipcMain.handle('pet:get-state', () => ({ scale: 0.3, motion: { response: 'alternate', breathe: true } }));
   const win = new BrowserWindow({
     show: false, transparent: true, frame: false, width: 230, height: 227,
     webPreferences: { preload: path.resolve(__dirname, '../src/preload.js'), backgroundThrottling: false },
@@ -120,7 +190,7 @@ app.whenReady().then(async () => {
     })()`);
     assert.deepEqual(zooms, [-1, 1, 1], 'wheel zoom respects direction, units and gesture boundaries');
   }
-  console.log('Sleep, hover, click, standing smile, transparency, replay, reduced motion and wheel zoom passed.');
+  console.log('Breathing, ear motion, hover, both responses, alpha, replay, fallback, reduced motion and zoom passed.');
   app.exit(0);
 }).catch(error => {
   console.error(error);
