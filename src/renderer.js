@@ -5,7 +5,6 @@ const smile = document.querySelector('#smile');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const SMILE_DURATION_MS = 6500;
 
-let currentScale = 0.5;
 let artwork = sleep;
 let smileTimer;
 let frameCallback;
@@ -126,7 +125,10 @@ document.documentElement.addEventListener('mouseleave', () => {
 pet.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   moved = false;
-  drag = { id: event.pointerId, x: event.screenX, y: event.screenY };
+  drag = {
+    id: event.pointerId, x: event.screenX, y: event.screenY,
+    offset: { x: event.clientX, y: event.clientY },
+  };
   pet.setPointerCapture(event.pointerId);
   syncMouse();
 });
@@ -137,9 +139,7 @@ pet.addEventListener('pointermove', (event) => {
   const dy = event.screenY - drag.y;
   if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
   moved = true;
-  window.petApi.moveBy(dx, dy);
-  drag.x = event.screenX;
-  drag.y = event.screenY;
+  window.petApi.drag({ x: event.screenX, y: event.screenY }, drag.offset);
 });
 
 pet.addEventListener('lostpointercapture', (event) => {
@@ -153,14 +153,24 @@ pet.addEventListener('click', (event) => {
 });
 
 function setScale(scale) {
-  currentScale = scale;
   document.documentElement.style.setProperty('--scale', scale.toFixed(2));
   requestAnimationFrame(syncMouse);
 }
 
+// A trackpad sends many tiny deltas, including a tail after fingers lift.
+let wheelDistance = 0;
+let lastWheelTime = 0;
 window.addEventListener('wheel', (event) => {
   event.preventDefault();
-  window.petApi.setScale(currentScale + (event.deltaY < 0 ? 0.08 : -0.08));
+  if (drag || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 20
+    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 60 : 1;
+  if (event.timeStamp - lastWheelTime > 180 || wheelDistance * event.deltaY < 0) wheelDistance = 0;
+  lastWheelTime = event.timeStamp;
+  wheelDistance += event.deltaY * unit;
+  if (Math.abs(wheelDistance) < 60) return;
+  window.petApi.zoom(-Math.sign(wheelDistance));
+  wheelDistance = 0;
 }, { passive: false });
 
 window.addEventListener('contextmenu', (event) => {

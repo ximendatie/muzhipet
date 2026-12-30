@@ -83,6 +83,8 @@ async function testSmile(reduced) {
 app.dock?.hide();
 setTimeout(() => app.exit(1), 40000);
 app.whenReady().then(async () => {
+  const zooms = [];
+  ipcMain.on('pet:zoom', (_event, direction) => zooms.push(direction));
   ipcMain.handle('pet:get-state', () => ({ scale: 0.3, hasSmileVideo: true }));
   const win = new BrowserWindow({
     show: false, transparent: true, frame: false, width: 230, height: 227,
@@ -100,8 +102,25 @@ app.whenReady().then(async () => {
     const center = await web.capturePage({ x: 110, y: 176, width: 10, height: 10 });
     assert(!center.isEmpty() && center.toBitmap()[3] >= 240, 'Sleeping pet clipped at 30% scale');
     await web.executeJavaScript(`(${testSmile})(${reduced})`);
+    zooms.length = 0;
+    await web.executeJavaScript(`(async () => {
+      const wheel = (deltaY, deltaX = 0, deltaMode = 0) =>
+        window.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, deltaMode }));
+      wheel(0, 110);
+      wheel(80, 110);
+      wheel(1);
+      wheel(29);
+      wheel(30);
+      wheel(-3, 0, WheelEvent.DOM_DELTA_LINE);
+      wheel(-1, 0, WheelEvent.DOM_DELTA_PAGE);
+      wheel(-10);
+      await new Promise(resolve => setTimeout(resolve, 220));
+      wheel(-50);
+      await window.petApi.getState();
+    })()`);
+    assert.deepEqual(zooms, [-1, 1, 1], 'wheel zoom respects direction, units and gesture boundaries');
   }
-  console.log('Sleep, hover, click, standing smile, transparency, replay and reduced motion passed.');
+  console.log('Sleep, hover, click, standing smile, transparency, replay, reduced motion and wheel zoom passed.');
   app.exit(0);
 }).catch(error => {
   console.error(error);

@@ -5,6 +5,9 @@ const path = require('path');
 let win;
 let scale = 0.5;
 let alwaysOnTop = true;
+let clickThrough = false;
+let passBackground = true;
+let stepAsideTimer;
 let settingsPath;
 let savedPosition;
 let savePositionTimer;
@@ -26,6 +29,7 @@ function loadSettings() {
     const stored = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     if (Number.isFinite(stored.scale)) scale = clamp(stored.scale, 0.3, 2.2);
     if (typeof stored.alwaysOnTop === 'boolean') alwaysOnTop = stored.alwaysOnTop;
+    if (typeof stored.clickThrough === 'boolean') clickThrough = stored.clickThrough;
     if (Number.isFinite(stored.position?.x) && Number.isFinite(stored.position?.y)) {
       savedPosition = { x: Math.round(stored.position.x), y: Math.round(stored.position.y) };
     }
@@ -43,6 +47,7 @@ function saveSettings() {
     fs.writeFileSync(temporaryPath, JSON.stringify({
       scale,
       alwaysOnTop,
+      clickThrough,
       position: savedPosition,
     }, null, 2));
     fs.renameSync(temporaryPath, settingsPath);
@@ -62,8 +67,7 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-function keepOnScreen(bounds) {
-  const display = screen.getDisplayMatching(bounds).workArea;
+function keepOnScreen(bounds, display = screen.getDisplayMatching(bounds).workArea) {
   return {
     x: bounds.width > display.width ? display.x + Math.round((display.width - bounds.width) / 2)
       : clamp(bounds.x, display.x, display.x + display.width - bounds.width),
@@ -89,8 +93,48 @@ function restoreOnScreen() {
   rememberPosition();
 }
 
+function moveToCorner(displayId, right) {
+  // A monitor can disappear while a native menu is still open.
+  const display = displayId == null && win && !win.isDestroyed()
+    ? screen.getDisplayMatching(win.getBounds())
+    : screen.getAllDisplays().find(d => d.id === displayId) ?? screen.getPrimaryDisplay();
+  const area = display.workArea;
+  const size = windowSizeFor();
+  const bounds = keepOnScreen({
+    ...size,
+    x: area.x + (right ? area.width - size.width : 0),
+    y: area.y + area.height - size.height,
+  }, area);
+  if (!win || win.isDestroyed()) {
+    savedPosition = { x: bounds.x, y: bounds.y };
+    createWindow();
+  } else {
+    win.setBounds(bounds);
+    if (!win.isVisible()) win.showInactive();
+  }
+  rememberPosition();
+}
+
+function positionMenuTemplate() {
+  const primary = screen.getPrimaryDisplay();
+  const displays = screen.getAllDisplays();
+  return [
+    { label: '当前屏幕左下角', click: () => moveToCorner(null, false) },
+    { label: '当前屏幕右下角', click: () => moveToCorner(null, true) },
+    ...(displays.length > 1 ? [
+      { type: 'separator' },
+      ...displays.map(({ id, label }, i) => ({
+        label: `移到屏幕 ${i + 1}${label ? ' · ' + label : ''}${id === primary.id ? '（主屏）' : ''}`,
+        click: () => moveToCorner(id, true),
+      })),
+    ] : []),
+  ];
+}
+
 function applyScale(nextScale) {
-  scale = clamp(nextScale, 0.3, 2.2);
+  const value = Math.round(clamp(nextScale, 0.3, 2.2) * 100) / 100;
+  if (value === scale) return;
+  scale = value;
   if (!win || win.isDestroyed()) {
     saveSettings();
     rebuildDockMenu();
@@ -100,15 +144,14 @@ function applyScale(nextScale) {
   const bounds = win.getBounds();
   const nextSize = windowSizeFor(scale);
   const nextBounds = keepOnScreen({
-    x: bounds.x,
+    x: bounds.x + Math.floor(bounds.width / 2) - Math.floor(nextSize.width / 2),
     y: bounds.y + bounds.height - nextSize.height,
     ...nextSize,
-  });
+  }, screen.getDisplayMatching(bounds).workArea);
 
-  win.setBounds(nextBounds, true);
+  win.setBounds(nextBounds);
   rememberPosition();
   win.webContents.send('pet:scale', scale);
-  saveSettings();
   rebuildDockMenu();
 }
 
@@ -151,6 +194,25 @@ function showPetWindow() {
 function petMenu() {
   return [
     { label: '宠物大小', submenu: sizeMenuTemplate() },
+    { label: '摆放位置', submenu: positionMenuTemplate() },
+    {
+      label: stepAsideTimer ? '立即恢复互动' : '让开 10 秒',
+      enabled: !clickThrough,
+      click: stepAsideTimer ? () => setStepAside(false) : () => setStepAside(true),
+    },
+    {
+      label: '鼠标穿透（可在程序坞关闭）',
+      type: 'checkbox',
+      checked: clickThrough,
+      click: (item) => {
+        clearTimeout(stepAsideTimer);
+        stepAsideTimer = null;
+        clickThrough = item.checked;
+        updateMousePolicy();
+        saveSettings();
+        rebuildDockMenu();
+      },
+    },
     {
       label: '始终置顶',
       type: 'checkbox',
@@ -175,11 +237,21 @@ function showContextMenu() {
   if (win) Menu.buildFromTemplate(petMenu()).popup({ window: win });
 }
 
-function setMousePassthrough(shouldPassThrough) {
+function setStepAside(active) {
+  if (clickThrough) return;
+  clearTimeout(stepAsideTimer);
+  stepAsideTimer = active ? setTimeout(() => setStepAside(false), 10000) : null;
+  updateMousePolicy();
+  rebuildDockMenu();
+}
+
+function updateMousePolicy() {
   if (!win || win.isDestroyed()) return;
 
-  const passthrough = Boolean(shouldPassThrough);
+  // Keep receiving pointer moves so leaving the silhouette restores opacity.
+  const passthrough = passBackground || clickThrough || Boolean(stepAsideTimer);
   win.setIgnoreMouseEvents(passthrough, passthrough ? { forward: true } : undefined);
+  win.setOpacity(stepAsideTimer || (clickThrough && !passBackground) ? 0.18 : 1);
 }
 
 function createWindow() {
@@ -211,12 +283,15 @@ function createWindow() {
 
   win.setAlwaysOnTop(alwaysOnTop, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  setMousePassthrough(true);
+  passBackground = true;
+  updateMousePolicy();
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('show', rebuildDockMenu);
   win.on('hide', rebuildDockMenu);
   win.on('move', rememberPosition);
   win.on('closed', () => {
+    clearTimeout(stepAsideTimer);
+    stepAsideTimer = null;
     clearTimeout(savePositionTimer);
     saveSettings();
     win = null;
@@ -228,8 +303,13 @@ app.whenReady().then(() => {
   loadSettings();
   if (process.platform === 'darwin' && app.dock) app.dock.show();
   createWindow();
-  screen.on('display-removed', restoreOnScreen);
-  screen.on('display-metrics-changed', restoreOnScreen);
+  screen.on('display-added', rebuildDockMenu);
+  for (const event of ['display-removed', 'display-metrics-changed']) {
+    screen.on(event, () => {
+      restoreOnScreen();
+      rebuildDockMenu();
+    });
+  }
   rebuildDockMenu();
 });
 
@@ -245,25 +325,29 @@ ipcMain.handle('pet:get-state', () => ({
   hasSmileVideo: fs.existsSync(path.join(__dirname, '../assets/states/smile.webm')),
 }));
 
-ipcMain.on('pet:move-by', (_event, delta) => {
-  if (!win || !delta) return;
+ipcMain.on('pet:drag', (event, point, offset) => {
+  if (!win || event.sender !== win.webContents || clickThrough || stepAsideTimer) return;
+  if (![point?.x, point?.y, offset?.x, offset?.y].every(Number.isFinite)) return;
   const bounds = win.getBounds();
+  const target = screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) });
   const nextBounds = keepOnScreen({
-    x: Math.round(bounds.x + delta.x),
-    y: Math.round(bounds.y + delta.y),
+    x: Math.round(point.x - offset.x),
+    y: Math.round(point.y - offset.y),
     width: bounds.width,
     height: bounds.height,
-  });
+  }, target.workArea);
   win.setPosition(nextBounds.x, nextBounds.y, false);
 });
 
-ipcMain.on('pet:set-scale', (_event, nextScale) => {
-  applyScale(Number(nextScale) || scale);
+ipcMain.on('pet:zoom', (event, direction) => {
+  if (!win || event.sender !== win.webContents || clickThrough || stepAsideTimer) return;
+  if (direction === 1 || direction === -1) applyScale(scale + direction * 0.08);
 });
 
 ipcMain.on('pet:show-menu', showContextMenu);
 
 ipcMain.on('pet:set-mouse-passthrough', (event, value) => {
   if (!win || event.sender !== win.webContents) return;
-  setMousePassthrough(value);
+  passBackground = Boolean(value);
+  updateMousePolicy();
 });
