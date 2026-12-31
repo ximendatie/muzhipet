@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, screen, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -329,7 +329,12 @@ function createWindow() {
 
 app.whenReady().then(() => {
   loadSettings();
-  if (process.platform === 'darwin' && app.dock) app.dock.show();
+  if (process.platform === 'darwin' && app.dock) {
+    // macOS 26 can put a second white tile behind the bundled ICNS.
+    const icon = nativeImage.createFromPath(path.join(__dirname, '../build/icon.iconset/icon_256x256.png'));
+    if (!icon.isEmpty()) app.dock.setIcon(icon);
+    app.dock.show();
+  }
   createWindow();
   screen.on('display-added', rebuildDockMenu);
   for (const event of ['display-removed', 'display-metrics-changed']) {

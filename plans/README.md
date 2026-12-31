@@ -6,6 +6,8 @@
 
 图标原稿为 `build/icon.png`，常规和 Retina 尺寸存放在 `build/icon.iconset`。更新各尺寸后运行 `iconutil -c icns build/icon.iconset -o build/icon.icns` 生成打包资源。
 
+macOS 26 可能给 ICNS 图标额外套一层白色底板。启动时使用同一套图标中的 256 像素透明 PNG 设置程序坞图标，加载失败时沿用系统显示的图标。
+
 ## v1.6.1 · 回到睡姿
 
 旧版起身笑结束时嘴巴还张着，尾巴内卷，后爪的位置也与睡姿不同。只检查视频最后一帧会漏掉趴好后再次变姿势的问题。

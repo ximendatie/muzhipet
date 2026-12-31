@@ -10,7 +10,7 @@ const settings = path.join(dir, 'settings.json');
 fs.writeFileSync(settings, JSON.stringify({ scale: 0.5, alwaysOnTop: true, position: { x: 1500, y: 100 } }));
 const app = new EventEmitter();
 let menu;
-app.dock = { show() {}, setMenu(template) { menu = template; } };
+app.dock = { show() {}, setIcon(icon) { this.icon = icon; }, setMenu(template) { menu = template; } };
 Object.assign(app, { getPath: () => dir, whenReady: () => Promise.resolve(), isReady: () => true, quit() {} });
 const screen = new EventEmitter();
 let area = { x: 0, y: 0, width: 1000, height: 800 };
@@ -36,7 +36,8 @@ class Window extends EventEmitter {
 }
 const ipcMain = new EventEmitter();
 ipcMain.handle = () => {};
-const electron = { app, BrowserWindow: Window, Menu: { buildFromTemplate: items => items }, ipcMain, screen };
+const nativeImage = { createFromPath: file => ({ file, isEmpty: () => !fs.existsSync(file) }) };
+const electron = { app, BrowserWindow: Window, Menu: { buildFromTemplate: items => items }, ipcMain, screen, nativeImage };
 const filename = path.resolve(__dirname, '../src/main.js');
 const source = fs.readFileSync(filename, 'utf8');
 const timers = new Map();
@@ -56,6 +57,7 @@ const send = (channel, ...args) => ipcMain.emit('pet:' + channel, { sender: win.
 const hit = value => send('set-mouse-passthrough', !value);
 
 function testClickThrough() {
+  assert.equal(path.basename(app.dock.icon.file), 'icon_256x256.png');
   assert.equal(item('鼠标穿透').checked, false);
   hit(true);
   assert.equal(win.pass, false);

@@ -1,6 +1,6 @@
 // Run with Electron after npm run dist. Load the actual packaged entry point,
 // preload and artwork, but never touch the installed pet's settings.
-const { app, screen, BrowserWindow } = require('electron');
+const { app, screen, BrowserWindow, nativeImage } = require('electron');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -32,6 +32,8 @@ async function until(predicate, message, timeout = 3000) {
 }
 
 app.whenReady().then(async () => {
+  const icon = nativeImage.createFromPath(path.join(archive, 'build/icon.iconset/icon_256x256.png'));
+  assert.deepEqual(icon.getSize(), { width: 256, height: 256 }, 'Packaged Dock artwork');
   const [win] = BrowserWindow.getAllWindows();
   const web = win.webContents;
   if (web.isLoading()) await new Promise(resolve => web.once('did-finish-load', resolve));
