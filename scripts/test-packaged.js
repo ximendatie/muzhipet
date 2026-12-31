@@ -84,6 +84,9 @@ app.whenReady().then(async () => {
   item('立即恢复');
   await until(() => win.getOpacity() === 1, 'Temporary click-through did not expire', 12000);
   item('让开');
+  assert(await web.executeJavaScript(`document.querySelector('#pet').dataset.mode === 'sleeping'
+    && document.querySelector('#smile').ended && !document.querySelector('#smile').hidden
+    && document.querySelector('#breathe').paused`), 'Static mode did not hold the last sleep frame');
   win.close();
   const saved = JSON.parse(fs.readFileSync(settings));
   assert.equal(saved.scale, 0.58);

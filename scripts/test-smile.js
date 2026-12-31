@@ -43,12 +43,10 @@ async function testSmile(reduced) {
     if (source === sleep) {
       const h = Math.round(540 * sleep.naturalHeight / sleep.naturalWidth);
       ctx.drawImage(sleep, 70, 522 - h, 540, h);
-    } else if (source === idle || source === look) {
-      const unit = 540 / 1134;
-      ctx.drawImage(source, 70 - 30 * unit, 522 - (source.videoHeight - 5) * unit,
-        source.videoWidth * unit, source.videoHeight * unit);
     } else {
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      if (source.videoWidth !== 1360) throw new Error('Inconsistent clip width');
+      const h = source.videoHeight / 2;
+      ctx.drawImage(source, 0, canvas.height - h, canvas.width, h);
     }
     return ctx.getImageData(50, 300, 580, 240).data;
   }
@@ -65,7 +63,7 @@ async function testSmile(reduced) {
       idle.currentTime = seconds;
       await until(() => !idle.seeking, 'Could not sample the idle clip');
       ctx.clearRect(0, 0, 680, 540);
-      ctx.drawImage(idle, 0, 0, 597, 215);
+      ctx.drawImage(idle, 111, 99, 1138, 410, 0, 0, 597, 215);
       return ctx.getImageData(0, 0, 597, 215).data;
     };
     const start = await sample(0);
@@ -91,6 +89,16 @@ async function testSmile(reduced) {
     await until(() => !idle.seeking, 'Could not seek the idle clip');
   }
   checkPose('Opening frame');
+  async function checkLanding(clip, heldFrames) {
+    // A perfect final frame can hide a second change of pose just before it.
+    // Check each frame of the settled interval, including its first one.
+    const frameTime = 1 / 24;
+    for (let i = heldFrames; i > 0; i--) {
+      clip.currentTime = clip.duration - (i - 0.5) * frameTime;
+      await until(() => !clip.seeking && clip.readyState >= 2, 'Landing seek failed');
+      checkPose(clip.id + ' frame -' + i, clip);
+    }
+  }
   pet.click();
   pet.click();
   await until(() => pet.dataset.mode === 'smiling', 'Click did not trigger a smile');
@@ -113,11 +121,12 @@ async function testSmile(reduced) {
   }
   await until(() => pet.dataset.mode === 'sleeping' && !pose.hidden && stand.hidden && video.paused,
     'Smile did not return to sleep', reduced ? 8000 : video.duration * 1000 + 500);
+  checkPose('Restored pose');
   if (!reduced) {
     if (!video.ended) throw new Error('Smile did not finish');
     checkPose('Smile endpoint', video);
+    await checkLanding(video, 10);
   }
-  checkPose('Restored pose');
   pet.click();
   if (reduced) {
     await until(() => !stand.hidden && idle.paused && look.paused && video.paused, 'Reduced greeting failed');
@@ -128,11 +137,12 @@ async function testSmile(reduced) {
   pet.click();
   await until(() => look.currentTime > 2, 'Head did not lift', 3500);
   ctx.clearRect(0, 0, 680, 540);
-  ctx.drawImage(look, 0, 0, 597, 283);
+  ctx.drawImage(look, 111, 29, 1138, 540, 0, 0, 597, 283);
   const head = ctx.getImageData(0, 0, 300, 72).data;
   if (head.filter((v, i) => i % 4 === 3 && v > 200).length < 1500) throw new Error('Head did not lift');
   await until(() => look.ended && !idle.hidden && !idle.paused, 'Look did not return to sleep', 4000);
   checkPose('Look endpoint', look);
+  await checkLanding(look, 6);
   pet.click();
   await until(() => !video.paused && !video.hidden, 'Alternation did not return to smile');
   document.dispatchEvent(new Event('visibilitychange'));
@@ -150,12 +160,49 @@ async function testSmile(reduced) {
   await until(() => idle.error && !sleep.hidden && idle.paused, 'Broken sleep clip did not fall back to a still');
 }
 
+// Exercise Chromium's actual layout, subpixel rounding and video compositing.
+// Comparing canvas samples alone misses a shift when only the layer changes.
+async function testRenderedHandoff(win) {
+  const web = win.webContents;
+  await web.loadFile(path.resolve(__dirname, '../src/index.html'));
+  await web.executeJavaScript(`Promise.all([...document.querySelectorAll('video')].map(async clip => {
+    clip.preload = 'auto';
+    if (clip.readyState < 2) await new Promise(resolve => clip.addEventListener('loadeddata', resolve, {once:true}));
+    clip.pause();
+    clip.currentTime = clip.loop ? 0.01 : clip.duration - 0.05;
+    await new Promise(resolve => clip.addEventListener('seeked', resolve, {once:true}));
+  }))`);
+  for (const scale of [0.3, 0.5, 0.58, 0.75, 1, 1.25, 1.35, 1.8, 2.2]) {
+    const width = Math.round(420 * scale + Math.max(52, 56 * scale) * 2);
+    const height = Math.round(410 * scale + 104);
+    win.setContentSize(width, height);
+    web.send('pet:scale', scale);
+    const crop = { x: 0, y: height - Math.ceil(160 * scale) - 26, width, height: Math.ceil(160 * scale) + 4 };
+    let idle;
+    for (const id of ['breathe', 'smile', 'look']) {
+      await web.executeJavaScript(`new Promise(resolve => {
+        for (const el of document.querySelector('#pet').children) el.hidden = el.id !== '${id}';
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+      })`);
+      const bitmap = (await web.capturePage(crop)).resize({ width }).toBitmap();
+      assert(bitmap.some((v, i) => i % 4 === 3 && v > 240), 'Empty render');
+      if (!idle) idle = bitmap;
+      assert.equal(bitmap.length, idle.length);
+      let error = 0;
+      for (let i = 0; i < bitmap.length; i++) error += Math.abs(bitmap[i] - idle[i]);
+      const mean = error / bitmap.length;
+      assert(mean < 2, `${id} shifts at ${scale}x (mean byte error ${mean})`);
+    }
+  }
+}
+
 app.dock?.hide();
-setTimeout(() => app.exit(1), 40000);
+setTimeout(() => app.exit(1), 55000);
 app.whenReady().then(async () => {
   const zooms = [];
   ipcMain.on('pet:zoom', (_event, direction) => zooms.push(direction));
-  ipcMain.handle('pet:get-state', () => ({ scale: 0.3, motion: { response: 'alternate', breathe: true } }));
+  let breathe = true;
+  ipcMain.handle('pet:get-state', () => ({ scale: 0.3, motion: { response: 'alternate', breathe } }));
   const win = new BrowserWindow({
     show: false, transparent: true, frame: false, width: 230, height: 227,
     webPreferences: { preload: path.resolve(__dirname, '../src/preload.js'), backgroundThrottling: false },
@@ -190,7 +237,12 @@ app.whenReady().then(async () => {
     })()`);
     assert.deepEqual(zooms, [-1, 1, 1], 'wheel zoom respects direction, units and gesture boundaries');
   }
-  console.log('Breathing, ear motion, hover, both responses, alpha, replay, fallback, reduced motion and zoom passed.');
+  breathe = false;
+  await web.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  });
+  await testRenderedHandoff(win);
+  console.log('Sleep, both responses, landing frames, fallback, reduced motion, zoom and nine rendered scales passed.');
   app.exit(0);
 }).catch(error => {
   console.error(error);

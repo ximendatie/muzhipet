@@ -71,14 +71,64 @@ def settle(last, rest, steps):
     yield rest
 
 
+def jimeng_return(index, landing, opening):
+    """Join the two moving shots before the chin comes to rest (zero-based)."""
+    # The recorded descent ends with a curled tail, folded ear and open mouth.
+    # The first 17 frames have matching paw placement and a closed jaw. Use
+    # those in reverse for the last head tilt, not a dissolve after landing.
+    target = opening[max(0, 109 - index)]
+    if index >= 100:
+        return target
+
+    # Only the original Jimeng shot has these landmarks. The hindquarters
+    # settle first, then the muzzle closes before it reaches the front legs.
+    top = 420
+    y, x = np.indices((HEIGHT - top, WIDTH), dtype=np.float32)
+
+    def ease(t):
+        t = np.clip(t, 0, 1)
+        return t * t * (3 - 2 * t)
+
+    delay = 3 * (1 - ease((x - 510) / 375))
+    muzzle = ease((y + top - 820) / 60) * ease((x - 290) / 50) * ease((530 - x) / 75)
+    t = ease((index - 92 - delay) / (5 - 2 * muzzle))[:, :, None]
+
+    # Register the moving fur and silhouette in both directions. Invisible
+    # pixels from the green screen must not influence the motion estimate.
+    a, b = landing[top:], target[top:]
+
+    def guide(frame):
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGRA2GRAY)
+        return ((gray * 0.68 + 78) * (frame[:, :, 3] / 255)).astype(np.uint8)
+
+    motion = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    grid = np.stack((x, y), axis=-1)
+    left, right = guide(a), guide(b)
+
+    def align(frame, start, end, weight):
+        flow = motion.calc(start, end, None).clip(-100, 100)
+        offset = cv2.GaussianBlur(flow, (0, 0), 8)
+        return cv2.remap(frame, grid - weight * offset, None, cv2.INTER_LINEAR)
+
+    first = align(a, left, right, t)
+    second = align(b, right, left, 1 - t)
+    # Interpolate in premultiplied alpha to avoid dark fringes around the tail.
+    wa = (1 - t) * first[:, :, 3:]
+    wb = t * second[:, :, 3:]
+    result = np.zeros_like(landing)
+    result[top:, :, :3] = (wa * first[:, :, :3] + wb * second[:, :, :3]) / np.maximum(wa + wb, 1)
+    result[top:, :, 3:] = wa + wb
+    return result
+
+
 def encode(video, destination, jimeng):
     fps = video.get(cv2.CAP_PROP_FPS)
     if not np.isfinite(fps) or fps <= 0:
         raise ValueError("无法读取视频帧率")
     expected = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
-    skip_start, skip_end = (6, 4) if jimeng else (0, 0)
-    if jimeng and expected <= skip_start + skip_end:
-        raise ValueError("即梦原片帧数不足，无法调整首尾")
+    if jimeng and expected != 121:
+        raise ValueError("--jimeng 仅用于仓库内的 121 帧原片")
+    opening = []
     command = [
         "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra",
         "-s", f"{WIDTH}x{HEIGHT}", "-r", str(fps), "-i", "-", "-an",
@@ -104,9 +154,7 @@ def encode(video, destination, jimeng):
                 dy = HEIGHT - BOTTOM - scale * (y + height)
                 transform = np.array([[scale, 0, dx], [0, scale, dy]])
 
-            # Reuse the still frames at either end of the Jimeng source
-            # for a gradual return and a brief hold before playback ends.
-            if count <= skip_start or (skip_end and count > expected - skip_end):
+            if jimeng and count <= 6:
                 continue
             if jimeng:
                 # The wagging tail reaches the right camera edge.
@@ -122,14 +170,26 @@ def encode(video, destination, jimeng):
                 t = written / 5
                 t = t * t * (3 - 2 * t)
                 canvas = cv2.addWeighted(rest, 1 - t, canvas, t, 0)
+            if jimeng:
+                if written < 17:
+                    opening.append(canvas)
+                if written > 92:
+                    canvas = jimeng_return(written, canvas, opening)
             encoder.stdin.write(canvas.tobytes())
             written += 1
-        if written:
+        if jimeng and written:
+            for _ in range(expected - written):
+                encoder.stdin.write(rest.tobytes())
+            written = expected
+        elif written:
             for frame in settle(canvas, rest, 9):
                 encoder.stdin.write(frame.tobytes())
                 written += 1
-            encoder.stdin.write(rest.tobytes())
-            written += 1
+            # Allow a settled interval before switching to the idle decoder.
+            hold = max(1, int(np.ceil(fps * 0.42)))
+            for _ in range(hold):
+                encoder.stdin.write(rest.tobytes())
+            written += hold
         encoder.stdin.close()
         if encoder.wait():
             raise RuntimeError("透明视频编码失败，请检查 FFmpeg 的 libvpx-vp9 支持")

@@ -78,9 +78,14 @@ function stopPlayback() {
 
 function rest() {
   stopPlayback();
-  show(sleep, 'sleeping');
-  if (document.hidden || reducedMotion.matches || !motion?.breathe || breathe.error) return;
-  playClip(breathe);
+  if (document.hidden || reducedMotion.matches || breathe.error) {
+    return show(sleep, 'sleeping');
+  }
+  // Keep the decoded sleeping pose until the first idle frame is ready.
+  // Briefly inserting sleep.png here causes a second resampling of the fur.
+  const finished = (artwork === smile || artwork === look) && artwork.ended;
+  show(finished ? artwork : sleep, 'sleeping');
+  if (motion?.breathe) playClip(breathe);
 }
 
 function showStillSmile() {
@@ -95,7 +100,6 @@ function playbackFailed(video) {
     stopPlayback();
     show(sleep, 'sleeping');
   } else {
-    nextResponse = video === smile ? look : smile;
     showStillSmile();
   }
 }
@@ -110,7 +114,6 @@ async function playClip(video) {
     if (video === breathe) {
       show(video, 'sleeping');
     } else {
-      nextResponse = video === smile ? look : smile;
       show(video, video === smile ? 'smiling' : 'looking');
     }
   } catch (error) {
@@ -122,7 +125,9 @@ function greet() {
   if (document.hidden || pet.dataset.mode !== 'sleeping') return;
   const selected = motion?.response === 'look' ? look : motion?.response === 'smile' ? smile : nextResponse;
   stopPlayback();
-  if (reducedMotion.matches || selected.error) return showStillSmile();
+  if (reducedMotion.matches) return showStillSmile();
+  nextResponse = selected === smile ? look : smile;
+  if (selected.error) return showStillSmile();
   // Lock out repeated clicks while the requested clip is still loading.
   pet.dataset.mode = 'loading';
   playClip(selected);

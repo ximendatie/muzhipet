@@ -61,11 +61,11 @@ npm test
 npm start
 ```
 
-脚本会去掉音轨、按第一帧睡姿对齐脚底、逐帧抠绿，用睡姿原图统一首尾的大小和位置。普通导入会在结尾增加 10 帧用于衔接。脚本在编码成功后替换 `assets/states/smile.webm`。可传入第二个参数指定其他输出路径。建议先确认首帧是完整睡姿，主体与背景分离，最后一帧也能接回原睡姿。满意后执行 `npm run dist` 更新打包版本。
+脚本会去掉音轨、按第一帧睡姿对齐脚底、逐帧抠绿，用睡姿原图统一首尾的大小和位置。普通导入会在结尾增加 9 帧衔接，再保持约 0.42 秒睡姿。脚本在编码成功后替换 `assets/states/smile.webm`。可传入第二个参数指定其他输出路径。建议先确认首帧是完整睡姿，主体与背景分离，最后一帧也能接回原睡姿。满意后执行 `npm run dist` 更新打包版本。
 
 ## 本版素材
 
-即梦 Seedance 1.0 Fast 以 [smile-start.png](assets/states/smile-start.png) 为首帧生成 [smile-chroma.mp4](assets/states/smile-chroma.mp4)。从这条原片重建时使用以下命令。仅这条原片需要 `--jimeng` 参数来柔化尾尖截边并利用开头和结尾的停顿衔接睡姿，保持原有的 121 帧时长。
+即梦 Seedance 1.0 Fast 以 [smile-start.png](assets/states/smile-start.png) 为首帧生成 [smile-chroma.mp4](assets/states/smile-chroma.mp4)。从这条原片重建时使用以下命令。`--jimeng` 仅适用于这条 121 帧原片。脚本柔化尾尖截边，保留站立、摇尾和下趴动作，在低头过程中分区接回开头的睡姿，保持原有时长。
 
 ```bash
 python3 scripts/build-smile.py --jimeng assets/states/smile-chroma.mp4

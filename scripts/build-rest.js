@@ -25,7 +25,14 @@ function encode(name, fps, top, frames) {
   } finally {
     fs.closeSync(out);
   }
+  // Use the same horizontal grid as smile.webm (1080px dog, 140px
+  // margins) and exactly 36px below the paws. Trim unused headroom.
+  // Pad in RGBA. In 4:2:0 FFmpeg rounds odd offsets down to even values,
+  // shifting the entire sleeping dog up and left by one pixel.
+  const canvas = top ? 'scale=1138:410:flags=lanczos,format=rgba,pad=1360:540:111:99'
+    : 'scale=1138:540:flags=lanczos,format=rgba,pad=1360:600:111:29';
   ffmpeg(...raw, '-s', width + 'x' + (height - top), '-r', String(fps), '-i', file,
+    '-vf', 'format=rgba,' + canvas + ':color=black@0,setsar=1',
     '-an', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0',
     '-crf', '17', '-b:v', '0', '-row-mt', '1', '-threads', '6', '-speed', '3',
     '-metadata', 'comment=Muzhi, edited from the Seedance wake clip', path.join(temp, name));
@@ -67,24 +74,22 @@ function* breathing(rest, read) {
 }
 
 function* lookUp(rest, read) {
-  // Shorten the open-eyed pause. Finish by unfolding the ear with frames
-  // from the start of the shot, then settle on the exact sleeping pose.
+  // Finish lowering the head before closing the eyes. Only use the ear
+  // from the opening shot: using the full frame would reopen both eyes.
   for (let i = 0; i <= 120; i++) {
     if (i > 13 && i < 31) continue;
     const frame = read(i);
-    const weight = 1 - ease(i / 4) * ease((125 - i) / 9);
-    blend(frame, rest, weight, 0, width, height);
-    // The last source frame still has a folded ear. Keep that outline
-    // opaque through the handoff instead of showing two ear tips.
-    if (i > 115) blend(frame, read(9), ease((i - 115) / 4), 132, 398, 316, 40);
+    if (i < 4) blend(frame, rest, 1 - ease(i / 4), 0, width, height);
+    if (i >= 119) blend(frame, read(127 - i), (i - 118) / 2, 150, 385, 310, 36);
     yield frame;
   }
-  for (let i = 8; i >= 0; i--) {
-    const frame = Buffer.from(rest);
-    blend(frame, read(i), ease(i / 4), 132, 398, 316, 40);
+  for (let i = 6; i > 0; i--) {
+    const frame = read(120);
+    blend(frame, rest, 1 - ease(i / 7), 0, width, height);
+    blend(frame, read(i), ease(i / 4), 150, 385, 310, 36);
     yield frame;
   }
-  yield rest;
+  for (let i = 0; i < 7; i++) yield rest;
 }
 
 try {
